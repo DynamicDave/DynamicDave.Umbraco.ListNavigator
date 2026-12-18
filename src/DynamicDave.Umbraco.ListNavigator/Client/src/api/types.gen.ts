@@ -3,3 +3,203 @@
 export type ClientOptions = {
     baseUrl: 'https://localhost:44419' | (string & {});
 };
+
+export type BoundsResponse = {
+    first?: string | null;
+    last?: string | null;
+};
+
+export type DirectionModel = 'Ascending' | 'Descending';
+
+export type ErrorResponse = {
+    error: string;
+};
+
+export type JumpResponse = {
+    pageNumber: number;
+    skip: number;
+    total: number;
+};
+
+export type SettingsResponse = {
+    content: boolean;
+    media: boolean;
+    members: boolean;
+    users: boolean;
+    other: boolean;
+};
+
+export type BoundsDocumentData = {
+    body?: never;
+    path: {
+        parentKey: string;
+    };
+    query?: {
+        orderBy?: string;
+        orderDirection?: DirectionModel;
+        orderCulture?: string;
+        filter?: string;
+        dataTypeId?: string;
+    };
+    url: '/umbraco/dynamicdave-listnavigator/api/v1/bounds/document/{parentKey}';
+};
+
+export type BoundsDocumentErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorResponse;
+    /**
+     * The resource is protected and requires an authentication token
+     */
+    401: unknown;
+};
+
+export type BoundsDocumentError = BoundsDocumentErrors[keyof BoundsDocumentErrors];
+
+export type BoundsDocumentResponses = {
+    /**
+     * OK
+     */
+    200: BoundsResponse;
+};
+
+export type BoundsDocumentResponse = BoundsDocumentResponses[keyof BoundsDocumentResponses];
+
+export type BoundsMediaData = {
+    body?: never;
+    path?: never;
+    query?: {
+        parentKey?: string;
+        orderBy?: string;
+        orderDirection?: DirectionModel;
+        filter?: string;
+        dataTypeId?: string;
+    };
+    url: '/umbraco/dynamicdave-listnavigator/api/v1/bounds/media';
+};
+
+export type BoundsMediaErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorResponse;
+    /**
+     * The resource is protected and requires an authentication token
+     */
+    401: unknown;
+};
+
+export type BoundsMediaError = BoundsMediaErrors[keyof BoundsMediaErrors];
+
+export type BoundsMediaResponses = {
+    /**
+     * OK
+     */
+    200: BoundsResponse;
+};
+
+export type BoundsMediaResponse = BoundsMediaResponses[keyof BoundsMediaResponses];
+
+export type JumpDocumentData = {
+    body?: never;
+    path: {
+        parentKey: string;
+    };
+    query?: {
+        orderBy?: string;
+        orderDirection?: DirectionModel;
+        orderCulture?: string;
+        filter?: string;
+        dataTypeId?: string;
+        pageSize?: number;
+        letter?: string;
+        year?: number;
+        month?: number;
+    };
+    url: '/umbraco/dynamicdave-listnavigator/api/v1/jump/document/{parentKey}';
+};
+
+export type JumpDocumentErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorResponse;
+    /**
+     * The resource is protected and requires an authentication token
+     */
+    401: unknown;
+};
+
+export type JumpDocumentError = JumpDocumentErrors[keyof JumpDocumentErrors];
+
+export type JumpDocumentResponses = {
+    /**
+     * OK
+     */
+    200: JumpResponse;
+};
+
+export type JumpDocumentResponse = JumpDocumentResponses[keyof JumpDocumentResponses];
+
+export type JumpMediaData = {
+    body?: never;
+    path?: never;
+    query?: {
+        parentKey?: string;
+        orderBy?: string;
+        orderDirection?: DirectionModel;
+        filter?: string;
+        dataTypeId?: string;
+        pageSize?: number;
+        letter?: string;
+        year?: number;
+        month?: number;
+    };
+    url: '/umbraco/dynamicdave-listnavigator/api/v1/jump/media';
+};
+
+export type JumpMediaErrors = {
+    /**
+     * Bad Request
+     */
+    400: ErrorResponse;
+    /**
+     * The resource is protected and requires an authentication token
+     */
+    401: unknown;
+};
+
+export type JumpMediaError = JumpMediaErrors[keyof JumpMediaErrors];
+
+export type JumpMediaResponses = {
+    /**
+     * OK
+     */
+    200: JumpResponse;
+};
+
+export type JumpMediaResponse = JumpMediaResponses[keyof JumpMediaResponses];
+
+export type SettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/umbraco/dynamicdave-listnavigator/api/v1/settings';
+};
+
+export type SettingsErrors = {
+    /**
+     * The resource is protected and requires an authentication token
+     */
+    401: unknown;
+};
+
+export type SettingsResponses = {
+    /**
+     * OK
+     */
+    200: SettingsResponse;
+};
+
+export type SettingsResponse2 = SettingsResponses[keyof SettingsResponses];
