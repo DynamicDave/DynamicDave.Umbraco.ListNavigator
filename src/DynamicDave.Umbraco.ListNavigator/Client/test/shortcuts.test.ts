@@ -39,3 +39,34 @@ describe("warnOnce", () => {
     spy.mockRestore();
   });
 });
+
+import { isEditableElement, shortcutFromEvent } from "../src/core/shortcuts";
+
+describe("shortcutFromEvent", () => {
+  const ev = { key: "]", altKey: false, ctrlKey: false, metaKey: false, shiftKey: false };
+  it("works on a plain layout", () => expect(shortcutFromEvent(ev, false)).toBe("next"));
+  it("ignores ctrl+alt without AltGraph", () => {
+    expect(shortcutFromEvent({ ...ev, altKey: true, ctrlKey: true, getModifierState: () => false }, false)).toBeNull();
+  });
+  it("accepts ctrl+alt when AltGraph is active", () => {
+    const e = { ...ev, altKey: true, ctrlKey: true, getModifierState: (k: string) => k === "AltGraph" };
+    expect(shortcutFromEvent(e, false)).toBe("next");
+  });
+  it("still rejects meta with AltGraph", () => {
+    const e = { ...ev, metaKey: true, getModifierState: () => true };
+    expect(shortcutFromEvent(e, false)).toBeNull();
+  });
+  it("respects editable targets", () => expect(shortcutFromEvent(ev, true)).toBeNull());
+});
+
+describe("isEditableElement", () => {
+  it("recognises inputs and contenteditable", () => {
+    expect(isEditableElement({ localName: "input" })).toBe(true);
+    expect(isEditableElement({ localName: "uui-input" })).toBe(true);
+    expect(isEditableElement({ localName: "div", isContentEditable: true })).toBe(true);
+  });
+  it("rejects others", () => {
+    expect(isEditableElement({ localName: "div" })).toBe(false);
+    expect(isEditableElement(null)).toBe(false);
+  });
+});
