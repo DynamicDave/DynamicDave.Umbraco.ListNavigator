@@ -1,0 +1,5 @@
+# Local design docs and plans (not published)
+docs/superpowers/
+
+# Local agent workspace
+.superpowers/
