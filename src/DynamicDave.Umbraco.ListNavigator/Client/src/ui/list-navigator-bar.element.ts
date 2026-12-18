@@ -12,12 +12,15 @@ import {
   stepTarget,
   visiblePages,
 } from "../core/page-math.js";
+import { jumpMode, type JumpFilter } from "../core/jump-mode.js";
+import { listKindOf } from "../core/list-kind.js";
 import type { CollectionContextLike } from "../core/shape.js";
 import { configuredPageSize } from "../patch/config-patch.js";
 import { installPageRestore } from "../patch/page-restore.js";
 import { isEditableElement, shortcutFromEvent } from "../core/shortcuts.js";
 import { pageSizeKey, writePageSize } from "../core/storage.js";
 import { warnOnce } from "../core/warn.js";
+import "./jump-bar.element.js";
 
 export const LIST_NAVIGATOR_BAR_TAG = "list-navigator-bar";
 
@@ -36,6 +39,7 @@ export class ListNavigatorBarElement extends UmbLitElement {
   @state() private _totalPages = 1;
   @state() private _totalItems = 0;
   @state() private _pageSize = 0;
+  @state() private _filter: JumpFilter = {};
   @state() private _goToError: "notANumber" | "outOfRange" | undefined;
 
   #configuredSize = 0;
@@ -93,7 +97,14 @@ export class ListNavigatorBarElement extends UmbLitElement {
     this.observe(ctx?.pagination.totalPages, (total) => (this._totalPages = total ?? 1), "lnTotalPages");
     this.observe(ctx?.totalItems, (total) => (this._totalItems = total ?? 0), "lnTotalItems");
     // The page size has no observable of its own; a size change always goes with a filter update.
-    this.observe(ctx?.filter, () => this.#syncPageSize(), "lnFilter");
+    this.observe(
+      ctx?.filter,
+      (filter) => {
+        this._filter = (filter ?? {}) as JumpFilter;
+        this.#syncPageSize();
+      },
+      "lnFilter",
+    );
     this.#syncPageSize();
   }
 
@@ -210,6 +221,20 @@ export class ListNavigatorBarElement extends UmbLitElement {
     >`;
   }
 
+  #renderJumpBar() {
+    const kind = listKindOf(this.collectionContext?.manifest?.alias);
+    const mode = jumpMode(kind, this._filter.orderBy);
+    // A document list needs its parent; media can be listed at the root.
+    if (!mode || (kind === "content" && !this.#parentUnique) || (kind !== "content" && kind !== "media")) return nothing;
+    return html`<list-navigator-jump-bar
+      .kind=${kind}
+      .mode=${mode}
+      .parentUnique=${this.#parentUnique}
+      .pageSize=${this._pageSize}
+      .filter=${this._filter}
+      .goToPage=${(page: number) => this.#goToPage(page)}></list-navigator-jump-bar>`;
+  }
+
   #renderBar() {
     if (!this.collectionContext || !shouldRender(this._totalPages, this._pageSize, this.#configuredSize)) return nothing;
 
@@ -239,6 +264,7 @@ export class ListNavigatorBarElement extends UmbLitElement {
             @change=${(e: Event) => this.#changePageSize(Number((e.target as unknown as { value: string }).value))}></uui-select>
         </label>
       </div>
+      ${this.#renderJumpBar()}
       <div class="paging">
         <div class="buttons">
           ${this.#pageButton(this.#t("ddListNavigator_first"), "«", 1, first)}

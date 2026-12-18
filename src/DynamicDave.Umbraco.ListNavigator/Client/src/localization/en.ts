@@ -13,6 +13,10 @@ export default {
     goToButton: 'Go',
     goToNotANumber: 'Enter a page number.',
     goToOutOfRange: 'Enter a number from 1 to {0}.',
+    jumpTo: 'Jump to',
+    jumping: 'Jumping…',
+    jumpFailed: 'Could not jump to that place. Try again.',
+    year: 'Year',
     shortcuts: 'Shortcuts: [ ] page, { } ±10 pages, g go to page',
   },
 };

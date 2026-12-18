@@ -13,6 +13,10 @@ export default {
     goToButton: 'Ga',
     goToNotANumber: 'Vul een paginanummer in.',
     goToOutOfRange: 'Vul een getal van 1 tot {0} in.',
+    jumpTo: 'Spring naar',
+    jumping: 'Bezig met springen…',
+    jumpFailed: 'Springen is niet gelukt. Probeer het opnieuw.',
+    year: 'Jaar',
     shortcuts: 'Sneltoetsen: [ ] pagina, { } ±10 pagina\'s, g ga naar pagina',
   },
 };
