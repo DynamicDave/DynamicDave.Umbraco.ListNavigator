@@ -39,11 +39,14 @@ export function installPaginationPatch(
     let useBar = false;
     if (!failed.has(this)) {
       try {
-        ctx = this._collectionContext;
-        useBar =
-          isCollectionContextShape(ctx) &&
-          !isInsideModal(this) &&
-          isEnabled(getSettings(), listKindOf(ctx.manifest?.alias));
+        const candidate = this._collectionContext;
+        if (isCollectionContextShape(candidate)) {
+          ctx = candidate;
+          useBar = !isInsideModal(this) && isEnabled(getSettings(), listKindOf(candidate.manifest?.alias));
+        } else if (candidate !== undefined && candidate !== null) {
+          // No context yet is normal (it arrives through consumeContext); one with another shape is not.
+          warnOnce("collection context not recognised; using Umbraco's bar");
+        }
       } catch (error) {
         failed.add(this);
         warnOnce("the paging bar failed; using Umbraco's bar", error);

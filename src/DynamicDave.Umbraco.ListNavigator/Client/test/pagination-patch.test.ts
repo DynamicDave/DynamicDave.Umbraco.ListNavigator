@@ -126,6 +126,7 @@ describe("installPaginationPatch", () => {
   });
 
   it("patch_renders_original_when_context_fails_shape", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     const Pagination = makePaginationClass();
     installPaginationPatch(Pagination, () => allOn, BAR_TAG);
 
@@ -135,6 +136,29 @@ describe("installPaginationPatch", () => {
     delete (ctx.pagination as Record<string, unknown>).setPageSize;
     el._collectionContext = ctx;
     expect(el.render()).toBe(ORIGINAL);
+  });
+
+  it("patch_warns_once_for_a_context_with_the_wrong_shape_but_not_for_a_missing_one", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const Pagination = makePaginationClass();
+    installPaginationPatch(Pagination, () => allOn, BAR_TAG);
+
+    const waiting = connected(new Pagination()); // context not consumed yet
+    expect(waiting.render()).toBe(ORIGINAL);
+    expect(warn).not.toHaveBeenCalled();
+
+    const ctx = context("Umb.Collection.Document");
+    delete (ctx.pagination as Record<string, unknown>).setPageSize;
+    const wrong = connected(new Pagination());
+    wrong._collectionContext = ctx;
+    const other = connected(new Pagination());
+    other._collectionContext = ctx;
+
+    expect(wrong.render()).toBe(ORIGINAL);
+    expect(wrong.render()).toBe(ORIGINAL);
+    expect(other.render()).toBe(ORIGINAL);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toMatch(/^\[ListNavigator\] /);
   });
 
   it("patch_falls_back_after_exception_and_warns_once", () => {
