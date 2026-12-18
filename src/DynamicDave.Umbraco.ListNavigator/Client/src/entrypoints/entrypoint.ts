@@ -11,8 +11,8 @@ import { ListNavigatorService } from "../api/sdk.gen.js";
 import type { Settings } from "../core/list-kind.js";
 import { isFallbackForced } from "../core/shape.js";
 import { warnOnce } from "../core/warn.js";
-import { installConfigPatch } from "../patch/config-patch.js";
-import { installPaginationPatch } from "../patch/pagination-patch.js";
+import { installConfigPatch, uninstallConfigPatch } from "../patch/config-patch.js";
+import { installPaginationPatch, uninstallPaginationPatch } from "../patch/pagination-patch.js";
 import { LIST_NAVIGATOR_BAR_TAG } from "../ui/list-navigator-bar.element.js";
 
 const PAGINATION_TAG = "umb-collection-pagination";
@@ -21,6 +21,13 @@ const ALL_ON: Settings = { content: true, media: true, members: true, users: tru
 /** Settings from the server; every kind counts as on until they have arrived. */
 let settings: Settings | undefined;
 let settingsRequest: Promise<Settings> | undefined;
+
+/** What this entry point has patched, so `onUnload` can put Umbraco's originals back. */
+let initialised = false;
+/** Bumped by `onUnload`, so an install that was still waiting for the paging element is dropped. */
+let generation = 0;
+let configCtor: unknown;
+let paginationCtor: { prototype: { render(): unknown } } | undefined;
 
 // load up the manifests here
 export const onInit: UmbEntryPointOnInit = async (host, _extensionRegistry) => {
@@ -49,6 +56,8 @@ export const onInit: UmbEntryPointOnInit = async (host, _extensionRegistry) => {
     });
   }
 
+  if (initialised) return; // onInit ran before: the patches are in place, never wrap twice
+  initialised = true;
   settingsRequest = fetchSettings().then((loaded) => (settings = loaded));
   // Synchronous, so it is in place before the first collection is configured.
   applyPageSizeBeforeFirstLoad(host);
@@ -74,19 +83,24 @@ function applyPageSizeBeforeFirstLoad(host: UmbElement): void {
       () => currentUser?.getUnique() ?? undefined,
       localStorage,
     );
-    if (!installed) warnOnce("collection context not recognised; the stored page size applies after the first load");
+    if (installed) configCtor = UmbDefaultCollectionContext;
+    else warnOnce("collection context not recognised; the stored page size applies after the first load");
   } catch (error) {
     warnOnce("collection context not recognised; the stored page size applies after the first load", error);
   }
 }
 
 async function attachPagingBar(): Promise<void> {
+  const mine = generation;
   try {
     const loaded = await (settingsRequest ?? fetchSettings());
     await customElements.whenDefined(PAGINATION_TAG);
+    if (mine !== generation) return; // unloaded while waiting
     const ctor = customElements.get(PAGINATION_TAG) as unknown as { prototype: { render(): unknown } };
     if (isFallbackForced(localStorage) || !installPaginationPatch(ctor, () => loaded, LIST_NAVIGATOR_BAR_TAG)) {
       warnOnce("paging bar not recognised; using Umbraco's bar");
+    } else {
+      paginationCtor = ctor;
     }
   } catch (error) {
     warnOnce("paging bar not recognised; using Umbraco's bar", error);
@@ -111,4 +125,16 @@ async function fetchSettings(): Promise<Settings> {
 }
 
 export const onUnload: UmbEntryPointOnUnload = (_host, _extensionRegistry) => {
+  generation++;
+  try {
+    if (paginationCtor) uninstallPaginationPatch(paginationCtor);
+    if (configCtor) uninstallConfigPatch(configCtor);
+  } catch (error) {
+    warnOnce("could not restore Umbraco's original behaviour on unload", error);
+  }
+  paginationCtor = undefined;
+  configCtor = undefined;
+  settings = undefined;
+  settingsRequest = undefined;
+  initialised = false;
 };

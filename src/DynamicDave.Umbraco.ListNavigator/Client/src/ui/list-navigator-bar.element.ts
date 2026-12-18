@@ -14,6 +14,7 @@ import {
 } from "../core/page-math.js";
 import { jumpMode, type JumpFilter } from "../core/jump-mode.js";
 import { listKindOf } from "../core/list-kind.js";
+import { isModalEvent } from "../core/modal.js";
 import type { CollectionContextLike } from "../core/shape.js";
 import { configuredPageSize } from "../patch/config-patch.js";
 import { installPageRestore } from "../patch/page-restore.js";
@@ -159,7 +160,9 @@ export class ListNavigatorBarElement extends UmbLitElement {
 
   #onKeydown(e: KeyboardEvent) {
     if (!this.isConnected || this.offsetParent === null || !this.collectionContext) return;
-    const target = e.composedPath()[0] ?? e.target;
+    const path = e.composedPath();
+    if (isModalEvent(path, document)) return; // a modal is open over the list: its keys are not ours
+    const target = path[0] ?? e.target;
     const action = shortcutFromEvent(e, isEditableElement(target));
     if (!action) return;
     e.preventDefault();

@@ -6,6 +6,9 @@ import { warnOnce } from "../core/warn.js";
 
 type PaginationInstance = Element & { _collectionContext?: unknown };
 
+/** Per patched prototype: the original `render` and our wrapper, for uninstall and to wrap only once. */
+const installed = new WeakMap<object, { original: () => unknown; wrapper: () => unknown }>();
+
 const CUSTOM_ELEMENT_NAME = /^[a-z][a-z0-9._]*-[a-z0-9._-]*$/;
 
 /**
@@ -29,12 +32,13 @@ export function installPaginationPatch(
   barTag: string,
 ): boolean {
   if (!isPaginationClassShape(ctor) || !CUSTOM_ELEMENT_NAME.test(barTag)) return false;
+  if (installed.has(ctor.prototype)) return true; // already wrapped: never wrap twice
 
   const original = ctor.prototype.render;
   const strings = barTemplateStrings(barTag);
   const failed = new WeakSet<object>();
 
-  ctor.prototype.render = function (this: PaginationInstance): unknown {
+  const wrapper = function (this: PaginationInstance): unknown {
     let ctx: unknown;
     let useBar = false;
     if (!failed.has(this)) {
@@ -54,5 +58,20 @@ export function installPaginationPatch(
     }
     return useBar ? html(strings, ctx) : original.call(this);
   };
+  ctor.prototype.render = wrapper;
+  installed.set(ctor.prototype, { original, wrapper });
+  return true;
+}
+
+/**
+ * Puts Umbraco's original `render` back. Returns false when nothing of ours is installed, or when another
+ * patch has wrapped `render` on top of ours (it is then left alone rather than cutting that patch out).
+ */
+export function uninstallPaginationPatch(ctor: { prototype: { render(): unknown } }): boolean {
+  const entry = installed.get(ctor.prototype);
+  if (!entry) return false;
+  installed.delete(ctor.prototype);
+  if (ctor.prototype.render !== entry.wrapper) return false;
+  ctor.prototype.render = entry.original;
   return true;
 }

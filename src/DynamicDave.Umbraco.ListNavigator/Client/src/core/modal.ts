@@ -15,3 +15,21 @@ export function isInsideModal(el: Element | null): boolean {
   }
   return false;
 }
+
+function isModalTag(el: Element): boolean {
+  const tag = el.localName;
+  return tag.startsWith("uui-modal-") || tag.startsWith("umb-modal");
+}
+
+/**
+ * True when a modal is open over the page: the event came from inside one (`path` is `composedPath()`), or the
+ * backoffice modal container (or a bare `uui-modal-container`) holds an open modal.
+ */
+export function isModalEvent(path: readonly EventTarget[], doc: Document): boolean {
+  if (path.some((node) => node instanceof Element && isModalTag(node))) return true;
+  const containers: Element[] = [...doc.querySelectorAll("uui-modal-container")];
+  for (const backoffice of doc.querySelectorAll("umb-backoffice-modal-container")) {
+    containers.push(...(backoffice.shadowRoot?.querySelectorAll("uui-modal-container") ?? []), backoffice);
+  }
+  return containers.some((container) => [...container.children].some(isModalTag));
+}

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, type TemplateResult } from "@umbraco-cms/backoffice/external/lit";
-import { installPaginationPatch } from "../src/patch/pagination-patch";
+import { installPaginationPatch, uninstallPaginationPatch } from "../src/patch/pagination-patch";
 import type { Settings } from "../src/core/list-kind";
 import { resetWarnings } from "../src/core/warn";
 
@@ -216,5 +216,19 @@ describe("installPaginationPatch", () => {
     installPaginationPatch(Pagination, () => allOn, BAR_TAG);
 
     expect(isBar(early.render())).toBe(true);
+  });
+});
+
+describe("uninstallPaginationPatch", () => {
+  it("patch_install_twice_wraps_once_and_uninstall_restores", () => {
+    const Pagination = makePaginationClass();
+    const original = Pagination.prototype.render;
+    expect(installPaginationPatch(Pagination, () => allOn, BAR_TAG)).toBe(true);
+    const wrapped = Pagination.prototype.render;
+    expect(installPaginationPatch(Pagination, () => allOn, BAR_TAG)).toBe(true);
+    expect(Pagination.prototype.render).toBe(wrapped);
+    expect(uninstallPaginationPatch(Pagination)).toBe(true);
+    expect(Pagination.prototype.render).toBe(original);
+    expect(uninstallPaginationPatch(Pagination)).toBe(false);
   });
 });

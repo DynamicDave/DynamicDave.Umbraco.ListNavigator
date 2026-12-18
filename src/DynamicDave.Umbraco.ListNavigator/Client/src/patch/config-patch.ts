@@ -70,6 +70,8 @@ type ListState = {
 const DEFAULT_PAGE_SIZE = 50;
 
 const originals = new WeakMap<object, number>();
+/** Per patched prototype: the original `setConfig` and our wrapper, for uninstall and to wrap only once. */
+const installedPatches = new WeakMap<object, { original: (config: unknown) => unknown; wrapper: (config: unknown) => unknown }>();
 const states = new WeakMap<object, ListState>();
 
 /** The page size the list is configured with, recorded before the config patch replaced it with a stored size. */
@@ -199,10 +201,11 @@ export function installConfigPatch(
   storage: Storage,
 ): boolean {
   if (!isContextClassShape(ctor)) return false;
+  if (installedPatches.has(ctor.prototype)) return true; // already wrapped: never wrap twice
   const original = ctor.prototype.setConfig;
   const deps: Deps = { getSettings, getUserUnique, storage };
 
-  ctor.prototype.setConfig = function (this: unknown, config: unknown): unknown {
+  const wrapper = function (this: unknown, config: unknown): unknown {
     let effective = config;
     try {
       effective = prepareConfig(this, config, deps);
@@ -212,5 +215,21 @@ export function installConfigPatch(
     }
     return original.call(this, effective);
   };
+  ctor.prototype.setConfig = wrapper;
+  installedPatches.set(ctor.prototype, { original, wrapper });
+  return true;
+}
+
+/**
+ * Puts Umbraco's original `setConfig` back. Returns false when nothing of ours is installed, or when another
+ * patch has wrapped `setConfig` on top of ours (it is then left alone rather than cutting that patch out).
+ */
+export function uninstallConfigPatch(ctor: unknown): boolean {
+  if (!isContextClassShape(ctor)) return false;
+  const entry = installedPatches.get(ctor.prototype);
+  if (!entry) return false;
+  installedPatches.delete(ctor.prototype);
+  if (ctor.prototype.setConfig !== entry.wrapper) return false;
+  ctor.prototype.setConfig = entry.original;
   return true;
 }

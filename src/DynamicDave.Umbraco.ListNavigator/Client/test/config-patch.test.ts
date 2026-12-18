@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { configuredPageSize, installConfigPatch, originalPageSize } from "../src/patch/config-patch";
+import { configuredPageSize, installConfigPatch, originalPageSize, uninstallConfigPatch } from "../src/patch/config-patch";
 import type { Settings } from "../src/core/list-kind";
 import { shouldRender } from "../src/core/page-math";
 import { resetWarnings } from "../src/core/warn";
@@ -278,5 +278,20 @@ describe("configuredPageSize", () => {
   it("falls_back_to_getConfig_then_the_first_size_seen", () => {
     expect(configuredPageSize({ getConfig: () => ({ pageSize: 40 }) }, 100)).toBe(40);
     expect(configuredPageSize({}, 100)).toBe(100);
+  });
+});
+
+describe("uninstallConfigPatch", () => {
+  it("config_patch_install_twice_wraps_once_and_uninstall_restores", () => {
+    class Ctx { setConfig(_c: unknown) { return 1; } }
+    const original = Ctx.prototype.setConfig;
+    // shape check needs the real contract only for the class: setConfig on the prototype
+    expect(installConfigPatch(Ctx, () => allOn, () => "u1", memoryStorage())).toBe(true);
+    const wrapped = Ctx.prototype.setConfig;
+    expect(installConfigPatch(Ctx, () => allOn, () => "u1", memoryStorage())).toBe(true);
+    expect(Ctx.prototype.setConfig).toBe(wrapped);
+    expect(uninstallConfigPatch(Ctx)).toBe(true);
+    expect(Ctx.prototype.setConfig).toBe(original);
+    expect(uninstallConfigPatch(Ctx)).toBe(false);
   });
 });
