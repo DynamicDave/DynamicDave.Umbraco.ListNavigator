@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isCollectionContextShape, isFallbackForced, isPaginationClassShape } from "../src/core/shape";
+import { isCollectionContextShape, isContextClassShape, isFallbackForced, isPaginationClassShape } from "../src/core/shape";
 
 const observable = () => ({ subscribe: () => ({ unsubscribe() {} }) });
 
@@ -118,5 +118,21 @@ describe("isFallbackForced", () => {
   it("is_false_when_storage_throws", () => {
     const storage = { getItem: () => { throw new Error("denied"); } } as unknown as Storage;
     expect(isFallbackForced(storage)).toBe(false);
+  });
+});
+
+describe("isContextClassShape", () => {
+  it("accepts_a_class_with_prototype_setConfig", () => {
+    class WithSetConfig { setConfig() {} }
+    expect(isContextClassShape(WithSetConfig)).toBe(true);
+  });
+
+  it.each([
+    ["undefined", undefined],
+    ["a class without setConfig", class {}],
+    ["a class whose setConfig is not a function", Object.assign(function () {}, { prototype: { setConfig: 1 } })],
+    ["a plain object", { prototype: { setConfig() {} } }],
+  ])("rejects_%s", (_name, ctor) => {
+    expect(isContextClassShape(ctor)).toBe(false);
   });
 });

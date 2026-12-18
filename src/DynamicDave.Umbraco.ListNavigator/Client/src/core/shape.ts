@@ -38,6 +38,11 @@ export function isPaginationClassShape(ctor: unknown): ctor is { prototype: { re
   return typeof ctor === "function" && isObject(ctor.prototype) && isFunction((ctor.prototype as Bag).render);
 }
 
+/** The collection context class (UmbDefaultCollectionContext): it must have a `setConfig` function on its prototype. */
+export function isContextClassShape(ctor: unknown): ctor is { prototype: { setConfig(config: unknown): unknown } } {
+  return typeof ctor === "function" && isObject(ctor.prototype) && isFunction((ctor.prototype as Bag).setConfig);
+}
+
 /**
  * The collection context as every supported Umbraco version has it. Does not require `getFilter`
  * or `interactionMemory` (17.7.0+/18.2.0+ only) nor a `manifest` value (may be undefined at first).
@@ -67,6 +72,23 @@ export function isCollectionContextShape(ctx: unknown): ctx is CollectionContext
 export function isFallbackForced(storage: Storage): boolean {
   try {
     return storage.getItem(FORCE_FALLBACK_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A collection context the config patch can work with: the fields the bar uses, plus the controller methods
+ * `consumeContext` (to find the parent entity) and `getHostElement` (to skip modals).
+ */
+export function isConfigurableContextShape(
+  ctx: unknown,
+): ctx is CollectionContextLike & {
+  consumeContext(token: unknown, callback: (instance: unknown) => void): unknown;
+  getHostElement(): Element | undefined;
+} {
+  try {
+    return isCollectionContextShape(ctx) && isFunction((ctx as unknown as Bag).consumeContext) && isFunction((ctx as unknown as Bag).getHostElement);
   } catch {
     return false;
   }

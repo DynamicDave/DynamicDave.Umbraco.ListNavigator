@@ -13,6 +13,8 @@ import {
   visiblePages,
 } from "../core/page-math.js";
 import type { CollectionContextLike } from "../core/shape.js";
+import { configuredPageSize } from "../patch/config-patch.js";
+import { installPageRestore } from "../patch/page-restore.js";
 import { isEditableElement, shortcutFromEvent } from "../core/shortcuts.js";
 import { pageSizeKey, writePageSize } from "../core/storage.js";
 import { warnOnce } from "../core/warn.js";
@@ -55,7 +57,7 @@ export class ListNavigatorBarElement extends UmbLitElement {
   override connectedCallback() {
     super.connectedCallback();
     document.addEventListener("keydown", this.#keydown);
-    // Task 8: call installPageRestore(...) here on the first connect (once per list), not implemented yet.
+    this.#installPageRestore();
   }
 
   override disconnectedCallback() {
@@ -64,7 +66,24 @@ export class ListNavigatorBarElement extends UmbLitElement {
   }
 
   override willUpdate(changed: PropertyValues<this>) {
-    if (changed.has("collectionContext")) this.#observeContext();
+    if (changed.has("collectionContext")) {
+      this.#observeContext();
+      this.#installPageRestore();
+    }
+  }
+
+  /**
+   * Keeps the page after a reload. Runs once per list (installPageRestore ignores a context it already has);
+   * by the time the bar connects, its entity context has answered, so the parent unique is known.
+   */
+  #installPageRestore() {
+    const ctx = this.collectionContext;
+    if (!ctx || !this.isConnected) return;
+    try {
+      installPageRestore(ctx, sessionStorage, this.#parentUnique);
+    } catch (error) {
+      warnOnce("the page could not be kept after reload", error);
+    }
   }
 
   #observeContext() {
@@ -83,9 +102,9 @@ export class ListNavigatorBarElement extends UmbLitElement {
     if (!ctx) return;
     this._pageSize = ctx.pagination.getPageSize();
     if (!this.#configuredSize) {
-      // The list's configured size; falls back to the first size seen when the context does not expose its config.
-      const config = (ctx as { getConfig?: () => { pageSize?: number } | undefined }).getConfig?.();
-      this.#configuredSize = config?.pageSize || this._pageSize;
+      // The list's configured size, as recorded by the config patch before it applied the stored size; falls back
+      // to the context's config, then to the first size seen.
+      this.#configuredSize = configuredPageSize(ctx, this._pageSize);
     }
   }
 

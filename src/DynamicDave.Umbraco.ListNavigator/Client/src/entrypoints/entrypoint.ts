@@ -3,16 +3,24 @@ import type {
   UmbEntryPointOnUnload,
 } from "@umbraco-cms/backoffice/extension-api";
 import { UMB_AUTH_CONTEXT } from "@umbraco-cms/backoffice/auth";
+import { UmbDefaultCollectionContext } from "@umbraco-cms/backoffice/collection";
+import { UMB_CURRENT_USER_CONTEXT } from "@umbraco-cms/backoffice/current-user";
+import type { UmbElement } from "@umbraco-cms/backoffice/element-api";
 import { client } from "../api/client.gen.js";
 import { ListNavigatorService } from "../api/sdk.gen.js";
 import type { Settings } from "../core/list-kind.js";
 import { isFallbackForced } from "../core/shape.js";
 import { warnOnce } from "../core/warn.js";
+import { installConfigPatch } from "../patch/config-patch.js";
 import { installPaginationPatch } from "../patch/pagination-patch.js";
 import { LIST_NAVIGATOR_BAR_TAG } from "../ui/list-navigator-bar.element.js";
 
 const PAGINATION_TAG = "umb-collection-pagination";
 const ALL_ON: Settings = { content: true, media: true, members: true, users: true, other: true };
+
+/** Settings from the server; every kind counts as on until they have arrived. */
+let settings: Settings | undefined;
+let settingsRequest: Promise<Settings> | undefined;
 
 // load up the manifests here
 export const onInit: UmbEntryPointOnInit = async (host, _extensionRegistry) => {
@@ -41,17 +49,43 @@ export const onInit: UmbEntryPointOnInit = async (host, _extensionRegistry) => {
     });
   }
 
+  settingsRequest = fetchSettings().then((loaded) => (settings = loaded));
+  // Synchronous, so it is in place before the first collection is configured.
+  applyPageSizeBeforeFirstLoad(host);
   // Not awaited: the paging element is defined only once a collection is first opened, and the
   // backoffice waits for every entry point's onInit before it reports its extensions as loaded.
   void attachPagingBar();
 };
 
+function applyPageSizeBeforeFirstLoad(host: UmbElement): void {
+  try {
+    if (isFallbackForced(localStorage)) {
+      warnOnce("collection context not recognised; the stored page size applies after the first load");
+      return;
+    }
+    // The current user is resolved once; its unique is read when a collection is configured, as it may load later.
+    let currentUser: { getUnique(): string | undefined } | undefined;
+    host.consumeContext(UMB_CURRENT_USER_CONTEXT, (ctx) => {
+      currentUser = ctx;
+    });
+    const installed = installConfigPatch(
+      UmbDefaultCollectionContext,
+      () => settings ?? ALL_ON,
+      () => currentUser?.getUnique() ?? undefined,
+      localStorage,
+    );
+    if (!installed) warnOnce("collection context not recognised; the stored page size applies after the first load");
+  } catch (error) {
+    warnOnce("collection context not recognised; the stored page size applies after the first load", error);
+  }
+}
+
 async function attachPagingBar(): Promise<void> {
   try {
-    const settings = await fetchSettings();
+    const loaded = await (settingsRequest ?? fetchSettings());
     await customElements.whenDefined(PAGINATION_TAG);
     const ctor = customElements.get(PAGINATION_TAG) as unknown as { prototype: { render(): unknown } };
-    if (isFallbackForced(localStorage) || !installPaginationPatch(ctor, () => settings, LIST_NAVIGATOR_BAR_TAG)) {
+    if (isFallbackForced(localStorage) || !installPaginationPatch(ctor, () => loaded, LIST_NAVIGATOR_BAR_TAG)) {
       warnOnce("paging bar not recognised; using Umbraco's bar");
     }
   } catch (error) {
