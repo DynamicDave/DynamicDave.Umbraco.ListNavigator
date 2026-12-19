@@ -99,9 +99,11 @@ For content and media lists, a jump bar shows above the pages:
 
 A jump respects what you see: the search filter you typed, the sort direction, the culture and your permissions. In descending order, "M" lands on the first M seen from the top.
 
-It is fast. The package reads the names or dates of the list's children in one ordered database query and finds the page from that, in the same order Umbraco sorts the list. On a list of 100,000 children that takes a fraction of a second on SQL Server and on SQLite.
+It is fast. Without a search filter, the package reads the names or dates of the list's children in one ordered database query and finds the page from that, in the same order Umbraco sorts the list. On a list of 100,000 children that takes a fraction of a second on SQL Server and on SQLite.
 
-The database sorts text by its own collation, which does not always put the letters in A–Z order (a Danish collation puts Æ, Ø and Å after Z; on SQLite lowercase names can follow the uppercase ones). A letter jump therefore goes to the first item of that letter in the list's own order, wherever the collation put it. Only a letter without items lands next to where it would be.
+With a search filter, Umbraco 19 filters the list through its search index (whole words and word beginnings, not any part of a name) and the list shows the index's order. The jump asks Umbraco's search service for the same list, so it lands where the list shows the item. This costs more than the database query: about half a second for a filter that matches 10,000 items. Two things about the index's list show in the jump too: a list sorted on a date is not sorted on that date when it is filtered (the jump then goes to the first item of the month as the list shows it, or to the item nearest to the month), and the index returns at most 10,000 matches, so items after the first 10,000 cannot be shown or jumped to.
+
+The database (and, with a filter, the search index) sorts text by its own rules, which do not always put the letters in A–Z order (a Danish collation puts Æ, Ø and Å after Z; on SQLite and in the search index lowercase names can follow the uppercase ones). A letter jump therefore goes to the first item of that letter in the list's own order, wherever it was sorted to. Only a letter without items lands next to where it would be.
 
 ## Supported versions
 
