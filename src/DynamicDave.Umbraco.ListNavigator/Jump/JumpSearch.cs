@@ -38,7 +38,26 @@ public static class JumpSearch
             }
         }
 
-        var index = lo >= total ? total - 1 : lo;
+        return FromIndex(lo, total, pageSize);
+    }
+
+    /// <summary>
+    /// The page that holds the item at <paramref name="index"/> (the number of items before the target); past the end
+    /// of the list that is the last item.
+    /// </summary>
+    public static JumpResult FromIndex(long index, long total, int pageSize)
+    {
+        if (pageSize < 1)
+        {
+            throw new ArgumentOutOfRangeException(nameof(pageSize));
+        }
+
+        if (total <= 0)
+        {
+            return new JumpResult(1, 0, 0);
+        }
+
+        index = Math.Clamp(index, 0, total - 1);
         var skip = (int)(index - index % pageSize);
         return new JumpResult((int)(index / pageSize) + 1, skip, total);
     }

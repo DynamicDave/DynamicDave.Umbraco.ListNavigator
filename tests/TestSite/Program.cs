@@ -30,3 +30,6 @@ app.UseUmbraco()
     });
 
 await app.RunAsync();
+
+// Entry point for WebApplicationFactory<Program> in the integration tests
+public partial class Program;

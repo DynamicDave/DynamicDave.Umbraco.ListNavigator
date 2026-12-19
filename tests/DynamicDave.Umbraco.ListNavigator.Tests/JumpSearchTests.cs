@@ -118,4 +118,53 @@ public class JumpSearchTests
         Assert.Equal(70000 / 50 + 1, result.PageNumber);
         Assert.True(probe.Reads <= 19, $"reads: {probe.Reads}");
     }
+
+    [Theory]
+    [InlineData(0, 200, 50, 1, 0)]
+    [InlineData(49, 200, 50, 1, 0)]
+    [InlineData(50, 200, 50, 2, 50)]
+    [InlineData(150, 200, 50, 4, 150)]
+    [InlineData(200, 200, 50, 4, 150)] // past the end: the last item
+    [InlineData(999, 200, 7, 29, 196)]
+    [InlineData(-3, 200, 50, 1, 0)]
+    public void From_index_gives_the_page_that_holds_the_item(long index, long total, int pageSize, int page, int skip)
+    {
+        Assert.Equal(new JumpResult(page, skip, total), JumpSearch.FromIndex(index, total, pageSize));
+    }
+
+    [Fact]
+    public void From_index_of_an_empty_list_is_page_one()
+    {
+        Assert.Equal(new JumpResult(1, 0, 0), JumpSearch.FromIndex(0, 0, 50));
+    }
+
+    [Fact]
+    public async Task From_index_agrees_with_the_search_for_months()
+    {
+        // A month count ("items before the month") must land where the binary search over the same dates lands
+        var dates = Enumerable.Range(0, 500).Select(i => new DateTime(2020, 1, 1).AddDays(i * 3)).ToArray();
+        foreach (var descending in new[] { false, true })
+        {
+            var ordered = descending ? dates.Reverse().ToArray() : dates;
+            foreach (var month in new[] { new MonthTarget(2019, 5), new MonthTarget(2020, 1), new MonthTarget(2021, 7), new MonthTarget(2024, 1) })
+            {
+                var start = new DateTime(month.Year, month.Month, 1);
+                var before = descending ? ordered.Count(d => d >= start.AddMonths(1)) : ordered.Count(d => d < start);
+                var expected = await Find(FakeListProbe.FromDates(ordered.Select(d => (d, 1)).ToArray()), month, descending, 25);
+                Assert.Equal(expected, JumpSearch.FromIndex(before, ordered.Length, 25));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData('M', JumpField.Name, true)]
+    [InlineData('M', JumpField.CreateDate, false)]
+    [InlineData(null, JumpField.UpdateDate, true)]
+    [InlineData(null, JumpField.CreateDate, true)]
+    [InlineData(null, JumpField.Name, false)]
+    public void Letters_fit_names_and_months_fit_dates(char? letter, JumpField field, bool fits)
+    {
+        JumpTarget target = letter is { } c ? new LetterTarget(c) : new MonthTarget(2024, 5);
+        Assert.Equal(fits, ListJump.Fits(target, field));
+    }
 }
