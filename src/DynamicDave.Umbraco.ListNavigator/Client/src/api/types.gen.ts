@@ -53,6 +53,10 @@ export type BoundsDocumentErrors = {
      * The resource is protected and requires an authentication token
      */
     401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
 };
 
 export type BoundsDocumentError = BoundsDocumentErrors[keyof BoundsDocumentErrors];
@@ -88,6 +92,10 @@ export type BoundsMediaErrors = {
      * The resource is protected and requires an authentication token
      */
     401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
 };
 
 export type BoundsMediaError = BoundsMediaErrors[keyof BoundsMediaErrors];
@@ -129,6 +137,10 @@ export type JumpDocumentErrors = {
      * The resource is protected and requires an authentication token
      */
     401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
 };
 
 export type JumpDocumentError = JumpDocumentErrors[keyof JumpDocumentErrors];
@@ -168,6 +180,10 @@ export type JumpMediaErrors = {
      * The resource is protected and requires an authentication token
      */
     401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
 };
 
 export type JumpMediaError = JumpMediaErrors[keyof JumpMediaErrors];
