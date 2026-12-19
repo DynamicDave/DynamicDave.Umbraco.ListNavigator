@@ -192,10 +192,24 @@ public class JumpSearchTests
     [Fact]
     public void In_list_month_descending_rows_fall_back_in_their_own_direction()
     {
-        var items = Dates((2024, 5, 5), (2024, 4, 5), (2024, 2, 5), (2024, 1, 5));
+        var items = Dates((2024, 1, 5), (2024, 2, 5), (2024, 4, 5), (2024, 5, 5));
+        items.Reverse(); // newest first
 
         Assert.Equal(new JumpResult(3, 8, 20), JumpSearch.FindInList(items, new MonthTarget(2024, 3), false, 4)); // absent: February, index 10
         Assert.Equal(new JumpResult(4, 12, 20), JumpSearch.FindInList(items, new MonthTarget(2024, 1), false, 4)); // index 15
+    }
+
+    [Fact]
+    public void In_list_month_in_rows_not_sorted_on_the_date_goes_to_the_month_or_the_nearest_item()
+    {
+        // Umbraco 19's search index does not sort a filtered list on a date: the rows come in another order
+        static ListProbeItem At(int year, int month, int day) => new(null, new DateTime(year, month, day));
+        var items = new List<ListProbeItem> { At(2020, 1, 10), At(2021, 3, 5), At(2020, 6, 18), At(2020, 3, 30), At(2021, 1, 4), At(2020, 9, 6) };
+
+        Assert.Equal(new JumpResult(3, 4, 6), JumpSearch.FindInList(items, new MonthTarget(2021, 1), true, 2)); // index 4
+        Assert.Equal(new JumpResult(2, 2, 6), JumpSearch.FindInList(items, new MonthTarget(2020, 7), true, 2)); // nearest: 18 June, index 2
+        Assert.Equal(new JumpResult(1, 0, 6), JumpSearch.FindInList(items, new MonthTarget(2010, 1), false, 2)); // nearest: the oldest, index 0
+        Assert.Equal(new JumpResult(1, 0, 6), JumpSearch.FindInList(items, new MonthTarget(2030, 1), false, 2)); // nearest: the newest, index 1
     }
 
     [Theory]

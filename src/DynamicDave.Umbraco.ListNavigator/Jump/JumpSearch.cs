@@ -63,11 +63,19 @@ public static class JumpSearch
             }
         }
 
-        // A list read from the search index (Umbraco 19, filtered) is in the index's order, which need not be the
-        // requested direction: for a month the direction is taken from the dates themselves.
-        if (target is MonthTarget && DatesDescending(items) is { } actual)
+        // A list read from the search index (Umbraco 19, filtered) is in the index's order, which need not be sorted
+        // on the date at all: a month that has no items goes to the item nearest to it. A list that is sorted on the
+        // date, in whichever direction, goes to the first item after the month in that direction, as a SQL count does.
+        if (target is MonthTarget month)
         {
-            descending = actual;
+            switch (DateOrder(items))
+            {
+                case null:
+                    return FromIndex(NearestToMonth(items, month), items.Count, pageSize);
+                case { } actual:
+                    descending = actual;
+                    break;
+            }
         }
 
         long lo = 0;
@@ -109,12 +117,56 @@ public static class JumpSearch
         return new JumpResult((int)(index / pageSize) + 1, skip, total);
     }
 
-    /// <summary>True when the first dated item is newer than the last, false when older, null when that says nothing.</summary>
-    private static bool? DatesDescending(IReadOnlyList<ListProbeItem> items)
+    /// <summary>
+    /// The direction the dated items are sorted in: false for oldest first (also when all dates are equal or there are
+    /// none), true for newest first, null when they are not sorted on the date.
+    /// </summary>
+    private static bool? DateOrder(IReadOnlyList<ListProbeItem> items)
     {
-        var first = items.FirstOrDefault(i => i.Date is not null)?.Date;
-        var last = items.LastOrDefault(i => i.Date is not null)?.Date;
-        return first is null || last is null || first == last ? null : first > last;
+        bool ascending = true, descending = true;
+        DateTime? previous = null;
+        foreach (var item in items)
+        {
+            if (item.Date is not { } date)
+            {
+                continue;
+            }
+
+            if (previous is { } before)
+            {
+                ascending &= date >= before;
+                descending &= date <= before;
+            }
+
+            previous = date;
+        }
+
+        return ascending ? false : descending ? true : null;
+    }
+
+    /// <summary>The first item whose date is nearest to the month; 0 when no item has a date.</summary>
+    private static int NearestToMonth(IReadOnlyList<ListProbeItem> items, MonthTarget month)
+    {
+        var start = new DateTime(month.Year, month.Month, 1);
+        var end = start.AddMonths(1);
+        var best = 0;
+        var bestDistance = TimeSpan.MaxValue;
+        for (var i = 0; i < items.Count; i++)
+        {
+            if (items[i].Date is not { } date)
+            {
+                continue;
+            }
+
+            var distance = date < start ? start - date : date >= end ? date - end : TimeSpan.Zero;
+            if (distance < bestDistance)
+            {
+                best = i;
+                bestDistance = distance;
+            }
+        }
+
+        return best;
     }
 
     private static bool Belongs(ListProbeItem item, JumpTarget target) => target switch
