@@ -94,7 +94,7 @@ A reminder of the shortcuts is shown under the bar.
 For content and media lists, a jump bar shows above the pages:
 
 - **Sorted by name**: the letters A–Z and `#`. Click a letter to go to the page where the first item starting with that letter is. A letter without items takes you to the next item in the list's order. `#` is for names that start with a digit, a symbol, or nothing. Accents and case are ignored, so `éclair` is under E, and a few letters are filed with the letter they are written with: `Æ` under A, `Ø` and `Œ` under O, `ß` under S, `Ł` under L, `Đ`/`Ð` under D, `Þ` under T.
-- **Sorted by create date or update date**: a year choice and the twelve months. The years come from the first and last item of the list. Dates only work when that date is a column in the list view's configuration (the same restriction Umbraco puts on sorting).
+- **Sorted by create date or update date**: a year choice and the twelve months. The years come from the first and last item of the list. Dates only work when that date is a column in the list view's configuration (the same restriction Umbraco puts on sorting). Months and years are counted in UTC, the way Umbraco stores the dates; the backoffice shows them in your local time. An item created in the first hours of a month in a time zone ahead of UTC (for example 00:30 on 1 March in Amsterdam, 23:30 on 28 February in UTC) counts toward the previous month, so at a month boundary the jump can land one page early or late.
 - **Any other sort** (sort order, a custom property): no jump bar.
 
 A jump respects what you see: the search filter you typed, the sort direction, the culture and your permissions. In descending order, "M" lands on the first M seen from the top.

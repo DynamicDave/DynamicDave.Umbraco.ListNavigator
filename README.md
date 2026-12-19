@@ -8,6 +8,8 @@ The backoffice UI is localized in English and Dutch (`src/DynamicDave.Umbraco.Li
 
 Backoffice package for Umbraco 17 and 18 (`DynamicDave.Umbraco.ListNavigator`; this is the 18.0.x line, a 19.x line follows for Umbraco 19). See [the package README](src/DynamicDave.Umbraco.ListNavigator/README.md) for what it does, configuration and limitations.
 
+The month jump counts months in UTC (as Umbraco stores the dates), while the backoffice shows local times: near midnight at a month boundary an item can count toward the neighbouring month.
+
 ## Versions and branches
 
 | Umbraco | Package version | Branch |
