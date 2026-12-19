@@ -222,3 +222,50 @@ describe("list-navigator-bar page size", () => {
     });
   }
 });
+
+describe("list-navigator-bar shortcuts", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    resetWarnings();
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+  afterEach(() => {
+    document.body.innerHTML = "";
+    vi.useRealTimers();
+  });
+
+  /** happy-dom does no layout; the bar treats a null offsetParent as hidden. */
+  function visible(bar: ListNavigatorBarElement) {
+    Object.defineProperty(bar, "offsetParent", { configurable: true, get: () => document.body });
+  }
+
+  function press(key: string): KeyboardEvent {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, composed: true });
+    document.body.dispatchEvent(event);
+    return event;
+  }
+
+  it("bar_shortcut_moves_page_when_the_bar_shows", async () => {
+    const ctx = collection("17.7", 12000, 50);
+    const bar = await mount(ctx);
+    visible(bar);
+
+    const event = press("]");
+    await vi.advanceTimersByTimeAsync(150);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(ctx.requests).toEqual([{ skip: 50, take: 50 }]);
+  });
+
+  it("bar_shortcut_leaves_keys_alone_when_the_bar_shows_nothing", async () => {
+    const ctx = collection("17.7", 30, 50); // one page at the configured size: no bar
+    const bar = await mount(ctx);
+    visible(bar);
+    expect(bar.shadowRoot!.querySelector(".paging")).toBeNull();
+
+    for (const key of ["[", "]", "{", "}", "g"]) {
+      expect(press(key).defaultPrevented, key).toBe(false);
+    }
+  });
+});

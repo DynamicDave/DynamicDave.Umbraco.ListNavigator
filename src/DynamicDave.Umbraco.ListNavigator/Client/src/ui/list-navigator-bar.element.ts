@@ -165,6 +165,8 @@ export class ListNavigatorBarElement extends UmbLitElement {
 
   #onKeydown(e: KeyboardEvent) {
     if (!this.isConnected || this.offsetParent === null || !this.collectionContext) return;
+    // No bar drawn (a single page at the configured size): the keys are not ours to swallow.
+    if (!shouldRender(this._totalPages, this._pageSize, this.#configuredSize)) return;
     const path = e.composedPath();
     if (isModalEvent(path, document)) return; // a modal is open over the list: its keys are not ours
     const target = path[0] ?? e.target;
