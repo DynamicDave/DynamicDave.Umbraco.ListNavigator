@@ -17,6 +17,18 @@ Backoffice package for Umbraco 17 and 18 (`DynamicDave.Umbraco.ListNavigator`; t
 
 `main` always carries the newest Umbraco major; older lines keep their own branch for fixes.
 
+## Tests
+
+```
+dotnet test                                    # unit and integration tests; the integration tests boot the TestSite on SQLite
+dotnet test -p:TestSiteUmbracoVersion=18.4.0   # the same build, run on another Umbraco version
+cd src/DynamicDave.Umbraco.ListNavigator/Client && npm test
+```
+
+The integration tests run on SQL Server when `LISTNAVIGATOR_TEST_SQLSERVER` holds a connection string to a server
+(for example `Server=(localdb)\MSSQLLocalDB;Integrated Security=true;TrustServerCertificate=true`). Each run creates a
+uniquely named database there and drops it afterwards.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).

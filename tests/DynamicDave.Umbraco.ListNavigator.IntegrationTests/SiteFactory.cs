@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Data.SqlClient;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -11,15 +12,34 @@ using Umbraco.Cms.Infrastructure.BackgroundJobs;
 namespace DynamicDave.Umbraco.ListNavigator.IntegrationTests;
 
 /// <summary>
-/// Boots the real TestSite in-process on a fresh SQLite database in a temp folder. The environment is "Testing", so the
-/// TestSite's seeder (Development only) does not run; the tests create their own content.
+/// Boots the real TestSite in-process on a fresh database: SQLite in a temp folder by default, or, when the environment
+/// variable <c>LISTNAVIGATOR_TEST_SQLSERVER</c> holds a SQL Server connection string (for example
+/// <c>Server=(localdb)\MSSQLLocalDB;Integrated Security=true;TrustServerCertificate=true</c>), a uniquely named database
+/// on that server that is created for the run and dropped afterwards. The environment is "Testing", so the TestSite's
+/// seeder (Development only) does not run; the tests create their own content.
 /// </summary>
 public sealed class SiteFactory : WebApplicationFactory<Program>
 {
+    public const string SqlServerVariable = "LISTNAVIGATOR_TEST_SQLSERVER";
+
+    private readonly string? _sqlServer = Environment.GetEnvironmentVariable(SqlServerVariable) is { Length: > 0 } value ? value : null;
+
     public SiteFactory()
     {
-        Folder = Path.Combine(Path.GetTempPath(), "ln-tests", DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + "-" + Guid.NewGuid().ToString("N")[..6]);
+        var name = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss-fff") + "-" + Guid.NewGuid().ToString("N")[..6];
+        Folder = Path.Combine(Path.GetTempPath(), "ln-tests", name);
         Directory.CreateDirectory(Folder);
+
+        if (_sqlServer is not null)
+        {
+            DatabaseName = "ln_tests_" + name.Replace('-', '_');
+            using var master = new SqlConnection(new SqlConnectionStringBuilder(_sqlServer) { InitialCatalog = "master" }.ConnectionString);
+            master.Open();
+            using var create = master.CreateCommand();
+            create.CommandText = $"CREATE DATABASE [{DatabaseName}]";
+            create.ExecuteNonQuery();
+            return;
+        }
 
         // An existing WAL database avoids the installer's "database not available" retries and reader/writer lock-ups.
         using var connection = new SqliteConnection($"Data Source={SqliteFile}");
@@ -31,7 +51,16 @@ public sealed class SiteFactory : WebApplicationFactory<Program>
 
     public string Folder { get; }
 
+    /// <summary>The SQL Server database of this run; null on SQLite.</summary>
+    public string? DatabaseName { get; }
+
+    public bool IsSqlServer => _sqlServer is not null;
+
     private string SqliteFile => Path.Combine(Folder, "test.sqlite.db");
+
+    private string ConnectionString => _sqlServer is null
+        ? $"Data Source={SqliteFile};Foreign Keys=True;Pooling=True"
+        : new SqlConnectionStringBuilder(_sqlServer) { InitialCatalog = DatabaseName }.ConnectionString;
 
     public async Task BootAsync()
     {
@@ -61,8 +90,8 @@ public sealed class SiteFactory : WebApplicationFactory<Program>
 
         var settings = new Dictionary<string, string>
         {
-            ["ConnectionStrings:umbracoDbDSN"] = $"Data Source={SqliteFile};Foreign Keys=True;Pooling=True",
-            ["ConnectionStrings:umbracoDbDSN_ProviderName"] = "Microsoft.Data.Sqlite",
+            ["ConnectionStrings:umbracoDbDSN"] = ConnectionString,
+            ["ConnectionStrings:umbracoDbDSN_ProviderName"] = _sqlServer is null ? "Microsoft.Data.Sqlite" : "Microsoft.Data.SqlClient",
             ["Umbraco:CMS:Unattended:InstallUnattended"] = "true",
             ["Umbraco:CMS:Unattended:UnattendedUserName"] = "Test Admin",
             ["Umbraco:CMS:Unattended:UnattendedUserEmail"] = "admin@listnavigator.test",
@@ -119,6 +148,7 @@ public sealed class SiteFactory : WebApplicationFactory<Program>
     private void DeleteFolder()
     {
         SqliteConnection.ClearAllPools();
+        DropDatabase();
 
         // Umbraco's file log sink keeps the log in the folder open until the logger is closed (one site per run)
         Serilog.Log.CloseAndFlush();
@@ -134,6 +164,25 @@ public sealed class SiteFactory : WebApplicationFactory<Program>
                 Thread.Sleep(200 * attempt);
             }
         }
+    }
+
+    private bool _dropped;
+
+    private void DropDatabase()
+    {
+        if (_sqlServer is null || DatabaseName is null || _dropped)
+        {
+            return;
+        }
+
+        _dropped = true;
+        SqlConnection.ClearAllPools();
+        using var master = new SqlConnection(new SqlConnectionStringBuilder(_sqlServer) { InitialCatalog = "master" }.ConnectionString);
+        master.Open();
+        using var drop = master.CreateCommand();
+        drop.CommandText =
+            $"IF DB_ID(N'{DatabaseName}') IS NOT NULL BEGIN ALTER DATABASE [{DatabaseName}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{DatabaseName}]; END";
+        drop.ExecuteNonQuery();
     }
 
     private static string SiteRoot()
