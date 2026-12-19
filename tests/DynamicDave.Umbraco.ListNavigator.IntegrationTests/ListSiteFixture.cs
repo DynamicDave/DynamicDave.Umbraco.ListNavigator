@@ -49,6 +49,11 @@ public sealed class ListSiteFixture : IAsyncLifetime
 
     public IMedia MediaFolder { get; private set; } = null!;
 
+    /// <summary>A media list whose "Report" items span many months (one or two a month), plus two that do not match "report".</summary>
+    public IMedia MonthsMediaFolder { get; private set; } = null!;
+
+    public const int Reports = 24;
+
     public Guid ListViewDataTypeKey { get; private set; }
 
     public async Task InitializeAsync()
@@ -163,12 +168,29 @@ public sealed class ListSiteFixture : IAsyncLifetime
             media.Save(lastMediaChild);
         }
 
-        await WaitForSearchIndexAsync(lastInvariantChild!, lastVariantChild!, lastMediaChild!);
+        MonthsMediaFolder = media.CreateMedia("Months media folder", UmbConstants.System.Root, listFolder.Alias);
+        media.Save(MonthsMediaFolder);
+        IMedia? lastReport = null;
+        for (var i = 0; i < Reports; i++)
+        {
+            lastReport = media.CreateMedia($"Report {i:00}", MonthsMediaFolder, UmbConstants.Conventions.MediaTypes.Folder);
+            lastReport.CreateDate = new DateTime(2020, 1, 10, 9, 0, 0).AddDays(i * 20);
+            media.Save(lastReport);
+        }
+
+        foreach (var name in new[] { "Memo one", "Memo two" })
+        {
+            var memo = media.CreateMedia(name, MonthsMediaFolder, UmbConstants.Conventions.MediaTypes.Folder);
+            memo.CreateDate = new DateTime(2020, 6, 1);
+            media.Save(memo);
+        }
+
+        await WaitForSearchIndexAsync(lastInvariantChild!, lastVariantChild!, lastMediaChild!, lastReport!);
     }
 
     // Umbraco 19 filters list views through the search index, which it updates in the background. Wait until the last
     // child of each list can be found there (a GUID filter is a key lookup in the index), so filtered lists are complete.
-    private async Task WaitForSearchIndexAsync(IContent lastInvariantChild, IContent lastVariantChild, IMedia lastMediaChild)
+    private async Task WaitForSearchIndexAsync(IContent lastInvariantChild, IContent lastVariantChild, IMedia lastMediaChild, IMedia lastReport)
     {
         var documents = Services.GetRequiredService<IContentListViewService>();
         var mediaList = Services.GetRequiredService<IMediaListViewService>();
@@ -182,9 +204,13 @@ public sealed class ListSiteFixture : IAsyncLifetime
                 found += attempt.Success && attempt.Result!.Items.Total == 1 ? 1 : 0;
             }
 
-            var mediaAttempt = await mediaList.GetListViewItemsByKeyAsync(Admin, MediaFolder.Key, null, "name", Direction.Ascending, lastMediaChild.Key.ToString(), 0, 1);
-            found += mediaAttempt.Success && mediaAttempt.Result!.Items.Total == 1 ? 1 : 0;
-            if (found == 3)
+            foreach (var (parent, child) in new[] { (MediaFolder, lastMediaChild), (MonthsMediaFolder, lastReport) })
+            {
+                var mediaAttempt = await mediaList.GetListViewItemsByKeyAsync(Admin, parent.Key, null, "name", Direction.Ascending, child.Key.ToString(), 0, 1);
+                found += mediaAttempt.Success && mediaAttempt.Result!.Items.Total == 1 ? 1 : 0;
+            }
+
+            if (found == 4)
             {
                 return;
             }

@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Xunit.Abstractions;
 using System.Text.Json;
 using DynamicDave.Umbraco.ListNavigator.Controllers;
 using DynamicDave.Umbraco.ListNavigator.Jump;
@@ -17,7 +18,7 @@ namespace DynamicDave.Umbraco.ListNavigator.IntegrationTests;
 /// the order of checks (target, then browse permission, then the list) and the status codes of the API.
 /// </summary>
 [Collection(ListSiteCollection.Name)]
-public sealed class ControllerTests(ListSiteFixture site)
+public sealed class ControllerTests(ListSiteFixture site, ITestOutputHelper output)
 {
     private const int PageSize = 7;
 
@@ -82,6 +83,46 @@ public sealed class ControllerTests(ListSiteFixture site)
         Assert.Equal((expected.PageNumber, expected.Skip, expected.Total), (body.PageNumber, body.Skip, body.Total));
         var range = Assert.IsType<BoundsResponse>(Assert.IsType<OkObjectResult>(bounds).Value);
         Assert.Equal((items[0].CreateDate, items[^1].CreateDate), (range.First!.Value, range.Last!.Value));
+    }
+
+    // The search index need not return a filtered list in the requested date direction; a month jump must land where
+    // the month is in the list the editor sees, whatever order that is.
+    [Theory]
+    [InlineData("createDate", Direction.Ascending)]
+    [InlineData("createDate", Direction.Descending)]
+    [InlineData("updateDate", Direction.Descending)]
+    public async Task Month_jump_in_a_filtered_list_lands_on_the_month_in_list_order(string orderBy, Direction direction)
+    {
+        const string filter = "report";
+        const int pageSize = 3;
+        var items = (await Reader().ReadMediaAsync(site.MonthsMediaFolder.Key, null, orderBy, direction, filter)).Items;
+        var dates = UmbracoListReader.Items(items, orderBy, null).Select(i => i.Date!.Value).ToList();
+        var controller = Controller(allow: true);
+        output.WriteLine($"{orderBy} {direction}: {string.Join(", ", dates.Select(d => d.ToString("yyyy-MM-dd")))}");
+
+        Assert.Equal(ListSiteFixture.Reports, items.Count);
+        for (var month = new DateTime(2019, 11, 1); month <= new DateTime(2021, 6, 1); month = month.AddMonths(1))
+        {
+            var result = await controller.JumpMedia(
+                CancellationToken.None, site.MonthsMediaFolder.Key, orderBy, direction, filter, pageSize: pageSize, year: month.Year, month: month.Month);
+            var body = Assert.IsType<JumpResponse>(Assert.IsType<OkObjectResult>(result).Value);
+
+            Assert.Equal(items.Count, body.Total);
+            var first = dates.FindIndex(d => d.Year == month.Year && d.Month == month.Month);
+            if (first >= 0)
+            {
+                Assert.True(first / pageSize + 1 == body.PageNumber, $"{month:yyyy-MM}: first at {first}, landed on page {body.PageNumber}");
+            }
+            else
+            {
+                var expected = JumpSearch.FindInList(UmbracoListReader.Items(items, orderBy, null), new MonthTarget(month.Year, month.Month), direction == Direction.Descending, pageSize);
+                Assert.Equal(expected.PageNumber, body.PageNumber);
+            }
+        }
+
+        var bounds = await controller.BoundsMedia(CancellationToken.None, site.MonthsMediaFolder.Key, orderBy, direction, filter);
+        var range = Assert.IsType<BoundsResponse>(Assert.IsType<OkObjectResult>(bounds).Value);
+        Assert.Equal((dates[0], dates[^1]), (range.First!.Value, range.Last!.Value));
     }
 
     [Theory]
