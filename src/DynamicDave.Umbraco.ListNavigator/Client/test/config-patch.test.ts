@@ -59,6 +59,7 @@ function makeContextClass() {
     items = state<unknown[]>([]);
     filter = this.filterState;
     updateFilter = vi.fn((f: Record<string, unknown>) => this.filterState.set({ ...this.filterState.value, ...f }));
+    setFilter = vi.fn((f: Record<string, unknown>) => this.filterState.set({ ...this.filterState.value, ...f }));
     getHostElement() {
       return this.host;
     }

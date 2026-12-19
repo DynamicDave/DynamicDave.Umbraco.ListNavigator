@@ -23,6 +23,7 @@ function context(alias: string | undefined): Record<string, unknown> {
     items: observable(),
     filter: observable(),
     updateFilter() {},
+    setFilter() {},
     manifest: alias === undefined ? undefined : { alias },
   };
 }

@@ -44,6 +44,7 @@ function context(current: number, total: number) {
     items: state<unknown[]>([]),
     filter: state({}),
     updateFilter: vi.fn(),
+    setFilter: vi.fn(),
   };
   return ctx;
 }

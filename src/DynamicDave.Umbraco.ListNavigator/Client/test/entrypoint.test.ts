@@ -43,6 +43,7 @@ function context(alias: string): Record<string, unknown> {
     items: observable(),
     filter: observable(),
     updateFilter() {},
+    setFilter() {},
     manifest: { alias },
   };
 }

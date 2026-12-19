@@ -17,6 +17,7 @@ function context17_0(): Record<string, unknown> {
     items: observable(),
     filter: observable(),
     updateFilter() {},
+    setFilter() {},
     manifest: undefined,
   };
 }
@@ -70,9 +71,9 @@ describe("isCollectionContextShape", () => {
     expect(isCollectionContextShape(ctx)).toBe(false);
   });
 
-  it("contextShape_rejects_missing_updateFilter", () => {
+  it.each(["updateFilter", "setFilter"])("contextShape_rejects_missing_%s", (field) => {
     const ctx = context17_0();
-    delete ctx.updateFilter;
+    delete ctx[field];
     expect(isCollectionContextShape(ctx)).toBe(false);
   });
 

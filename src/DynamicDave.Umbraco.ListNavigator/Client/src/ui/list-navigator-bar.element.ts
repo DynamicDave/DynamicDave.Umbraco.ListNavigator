@@ -29,7 +29,8 @@ const STEPS = [100, 10] as const;
 
 /**
  * The paging bar drawn in place of Umbraco's `umb-collection-pagination` (spec §4.2).
- * Navigation always goes through `pagination.setCurrentPageNumber` / `setPageSize`.
+ * Navigation always goes through `pagination.setCurrentPageNumber`; a page-size change also calls `setPageSize`
+ * and `setFilter({ take, skip })`.
  */
 @customElement(LIST_NAVIGATOR_BAR_TAG)
 export class ListNavigatorBarElement extends UmbLitElement {
@@ -134,9 +135,13 @@ export class ListNavigatorBarElement extends UmbLitElement {
     const ctx = this.collectionContext;
     if (!ctx || !Number.isFinite(size) || size <= 0 || size === this._pageSize) return;
     const firstItemIndex = (this._currentPage - 1) * this._pageSize;
+    const page = pageForFirstItem(firstItemIndex, size);
     ctx.pagination.setPageSize(size);
-    ctx.updateFilter({ take: size });
-    ctx.pagination.setCurrentPageNumber(pageForFirstItem(firstItemIndex, size));
+    ctx.pagination.setCurrentPageNumber(page);
+    // `setFilter` loads; `updateFilter` does not. A page change only loads when the skip moves, and from 17.7.0/18.2.0
+    // on not even then when the filter already has that skip (page 1, or a first item aligned to the new size).
+    // Umbraco debounces the load, so this and the page change's own `setFilter({ skip })` make one request.
+    ctx.setFilter({ take: size, skip: (page - 1) * size });
     this._pageSize = size;
     const alias = ctx.manifest?.alias;
     if (this.#userUnique && alias) {

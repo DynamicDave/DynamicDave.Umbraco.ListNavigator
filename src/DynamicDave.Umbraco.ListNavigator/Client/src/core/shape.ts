@@ -12,7 +12,10 @@ export interface CollectionContextLike {
   totalItems: Observable<number>;
   items: Observable<unknown[]>;
   filter: Observable<unknown>;
+  /** Merges into the filter without loading. */
   updateFilter(filter: Record<string, unknown>): void;
+  /** Merges into the filter and loads the collection (debounced by Umbraco). */
+  setFilter(filter: Record<string, unknown>): void;
   /** May be undefined while the collection is being set up. */
   manifest?: { alias?: string };
 }
@@ -61,7 +64,8 @@ export function isCollectionContextShape(ctx: unknown): ctx is CollectionContext
       isObservable(ctx.totalItems) &&
       isObservable(ctx.items) &&
       isObservable(ctx.filter) &&
-      isFunction(ctx.updateFilter)
+      isFunction(ctx.updateFilter) &&
+      isFunction(ctx.setFilter)
     );
   } catch {
     return false;
