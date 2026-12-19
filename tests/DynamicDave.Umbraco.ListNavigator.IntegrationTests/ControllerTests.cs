@@ -107,7 +107,7 @@ public sealed class ControllerTests(ListSiteFixture site)
         Assert.Null(range.Last);
     }
 
-    [Fact]
+    [SwaggerDocumentFact]
     public async Task Api_document_lists_the_jump_responses()
     {
         using var client = site.Site.CreateClient();
