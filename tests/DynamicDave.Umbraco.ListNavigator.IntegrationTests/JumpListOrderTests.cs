@@ -41,8 +41,16 @@ public sealed class JumpListOrderTests(ListSiteFixture site)
         Assert.Null(resolved.Error);
         var rows = await Query.ReadAsync(resolved.List!, CancellationToken.None);
 
+        if (folder == "invariant" && filter is not null && MatchingFilters.Contains(filter))
+        {
+            Assert.NotEmpty(expected.Items);
+        }
+
         Assert.Equal(expected.Items.Select(i => i.Id).ToList(), rows.Select(r => r.Id).ToList());
     }
+
+    /// <summary>Filters that the search index matches in the invariant folder (a word prefix, a word, an accented prefix).</summary>
+    private static readonly string[] MatchingFilters = ["a", "kiwi", "É"];
 
     [Fact]
     public async Task Document_filter_on_a_key_finds_that_item()
@@ -61,7 +69,8 @@ public sealed class JumpListOrderTests(ListSiteFixture site)
     [Theory]
     [InlineData("name", Direction.Ascending, null)]
     [InlineData("name", Direction.Descending, null)]
-    [InlineData("name", Direction.Ascending, "an")]
+    [InlineData("name", Direction.Ascending, "a")]
+    [InlineData("name", Direction.Descending, "edition")]
     [InlineData("createDate", Direction.Ascending, null)]
     [InlineData("createDate", Direction.Descending, null)]
     [InlineData("updateDate", Direction.Ascending, null)]
@@ -74,6 +83,11 @@ public sealed class JumpListOrderTests(ListSiteFixture site)
         var resolved = await Resolver.ResolveMediaAsync(site.MediaFolder.Key, null, orderBy, direction, filter);
         Assert.Null(resolved.Error);
         var rows = await Query.ReadAsync(resolved.List!, CancellationToken.None);
+
+        if (filter is not null)
+        {
+            Assert.NotEmpty(expected.Items);
+        }
 
         Assert.Equal(expected.Items.Select(i => i.Id).ToList(), rows.Select(r => r.Id).ToList());
     }
@@ -108,8 +122,9 @@ public sealed class JumpListOrderTests(ListSiteFixture site)
                 }
             }
 
-            // The editor's search text: plain, accented, a quote, and one that matches nothing
-            foreach (var filter in new[] { "an", "É", "\"", "zz-no-match" })
+            // The editor's search text as Umbraco 19's search index reads it: a word prefix, a word, an accented prefix,
+            // two words, and one that matches nothing
+            foreach (var filter in new[] { "a", "kiwi", "É", "apple pie", "zz-no-match" })
             {
                 data.Add(folder, "name", Direction.Ascending, "nl-NL", filter);
                 data.Add(folder, "name", Direction.Descending, null, filter);
