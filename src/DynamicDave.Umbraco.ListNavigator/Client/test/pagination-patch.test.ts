@@ -162,6 +162,35 @@ describe("installPaginationPatch", () => {
     expect(String(warn.mock.calls[0][0])).toMatch(/^\[ListNavigator\] /);
   });
 
+  it("patch_warns_once_when_a_rendered_element_never_gets_a_context", async () => {
+    // A rename of `_collectionContext` (or a move to a #private field) would leave every element without one
+    vi.useFakeTimers();
+    try {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const Pagination = makePaginationClass();
+      installPaginationPatch(Pagination, () => allOn, BAR_TAG);
+
+      const late = connected(new Pagination());
+      expect(late.render()).toBe(ORIGINAL);
+      late._collectionContext = context("Umb.Collection.Document"); // arrives in time
+      const detached = new Pagination();
+      detached.render();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(warn).not.toHaveBeenCalled();
+
+      const renamed = connected(new Pagination());
+      const another = connected(new Pagination());
+      renamed.render();
+      renamed.render();
+      another.render();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0][0])).toMatch(/^\[ListNavigator\] .*context/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("patch_falls_back_after_exception_and_warns_once", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const Pagination = makePaginationClass();

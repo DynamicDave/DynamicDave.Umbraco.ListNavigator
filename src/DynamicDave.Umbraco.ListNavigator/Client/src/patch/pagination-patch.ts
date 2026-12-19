@@ -11,6 +11,9 @@ const installed = new WeakMap<object, { original: () => unknown; wrapper: () => 
 
 const CUSTOM_ELEMENT_NAME = /^[a-z][a-z0-9._]*-[a-z0-9._-]*$/;
 
+/** How long a connected paging element may render without a collection context before that counts as a rename. */
+export const MISSING_CONTEXT_DELAY_MS = 5000;
+
 /**
  * Lit template strings for `<barTag .collectionContext=${ctx}></barTag>`. Built once per install, so Lit
  * caches the template; the `raw` own property is what Lit checks for a genuine template strings array
@@ -37,6 +40,23 @@ export function installPaginationPatch(
   const original = ctor.prototype.render;
   const strings = barTemplateStrings(barTag);
   const failed = new WeakSet<object>();
+  const watched = new WeakSet<object>();
+
+  // No context at first is normal (it arrives through consumeContext). A connected element that still has none a
+  // while after it rendered means Umbraco renamed `_collectionContext` or made it private: say so once (spec §4.1).
+  const watchForContext = (el: PaginationInstance) => {
+    if (watched.has(el) || !el.isConnected) return;
+    watched.add(el);
+    setTimeout(() => {
+      try {
+        if (el.isConnected && (el._collectionContext === undefined || el._collectionContext === null)) {
+          warnOnce("the paging element has no collection context; using Umbraco's bar");
+        }
+      } catch {
+        // never let the check itself break anything
+      }
+    }, MISSING_CONTEXT_DELAY_MS);
+  };
 
   const wrapper = function (this: PaginationInstance): unknown {
     let ctx: unknown;
@@ -50,6 +70,8 @@ export function installPaginationPatch(
         } else if (candidate !== undefined && candidate !== null) {
           // No context yet is normal (it arrives through consumeContext); one with another shape is not.
           warnOnce("collection context not recognised; using Umbraco's bar");
+        } else {
+          watchForContext(this);
         }
       } catch (error) {
         failed.add(this);
