@@ -269,3 +269,34 @@ describe("list-navigator-bar shortcuts", () => {
     }
   });
 });
+
+describe("list-navigator-bar accessibility", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+  afterEach(() => {
+    document.body.innerHTML = "";
+    vi.useRealTimers();
+  });
+
+  it("bar_range_is_announced_politely", async () => {
+    const bar = await mount(collection("17.7", 12000, 50));
+    expect(bar.shadowRoot!.querySelector(".range")!.getAttribute("aria-live")).toBe("polite");
+  });
+
+  it("bar_go_to_field_names_its_error", async () => {
+    const bar = await mount(collection("17.7", 12000, 50));
+    const input = bar.shadowRoot!.querySelector("uui-input") as unknown as HTMLElement & { value: string };
+    const label = input.getAttribute("label")!;
+    input.value = "abc";
+    input.dispatchEvent(new Event("input"));
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
+    await bar.updateComplete;
+
+    const error = bar.shadowRoot!.querySelector(".error")!.textContent!.trim();
+    expect(error).not.toBe("");
+    expect(input.getAttribute("label")).toBe(`${label}: ${error}`);
+  });
+});

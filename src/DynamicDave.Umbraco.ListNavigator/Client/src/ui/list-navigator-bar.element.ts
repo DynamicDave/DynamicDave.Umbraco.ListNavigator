@@ -265,7 +265,7 @@ export class ListNavigatorBarElement extends UmbLitElement {
 
     return html`
       <div class="top">
-        <span class="range">${this.#t("ddListNavigator_range", this.#n(from), this.#n(to), this.#n(this._totalItems))}</span>
+        <span class="range" aria-live="polite">${this.#t("ddListNavigator_range", this.#n(from), this.#n(to), this.#n(this._totalItems))}</span>
         <label class="size">
           <span>${this.#t("ddListNavigator_pageSize")}</span>
           <uui-select
@@ -295,7 +295,7 @@ export class ListNavigatorBarElement extends UmbLitElement {
         </div>
         <div class="goto">
           <uui-input
-            label=${this.#t("ddListNavigator_goTo")}
+            label=${errorText ? `${this.#t("ddListNavigator_goTo")}: ${errorText}` : this.#t("ddListNavigator_goTo")}
             placeholder=${this.#t("ddListNavigator_goTo")}
             inputmode="numeric"
             @input=${(e: Event) => {
