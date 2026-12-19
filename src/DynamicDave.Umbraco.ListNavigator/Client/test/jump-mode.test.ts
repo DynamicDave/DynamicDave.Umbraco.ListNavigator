@@ -62,6 +62,10 @@ describe("buildJumpQuery", () => {
     expect(args.query).not.toHaveProperty("letter");
   });
 
+  it("buildJumpQuery_defaults_document_culture_to_en_US_like_Umbraco", () => {
+    expect(buildJumpQuery("content", { orderBy: "name" }, "p", 25, { letter: "B" }).query.orderCulture).toBe("en-US");
+  });
+
   it("leaves out an empty filter and an unknown direction", () => {
     const args = buildJumpQuery("content", { filter: "" }, "p", 25, { letter: "B" });
     expect(args.query).not.toHaveProperty("filter");

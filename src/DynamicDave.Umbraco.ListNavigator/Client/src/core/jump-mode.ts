@@ -87,7 +87,8 @@ export function buildJumpQuery(
   }
   return {
     path: { parentKey: parentUnique as string },
-    query: compact({ ...common, orderCulture: filter.orderCulture }),
+    // Umbraco's document collection data source sends `filter.orderCulture ?? "en-US"`; so does the jump.
+    query: compact({ ...common, orderCulture: filter.orderCulture ?? "en-US" }),
   };
 }
 
