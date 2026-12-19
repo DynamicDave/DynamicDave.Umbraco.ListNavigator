@@ -2,6 +2,9 @@ using NPoco;
 using Umbraco.Cms.Core;
 using UmbConstants = Umbraco.Cms.Core.Constants;
 using Umbraco.Cms.Core.Models;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Umbraco.Cms.Core.Search;
 using Umbraco.Cms.Core.Services;
 using Umbraco.Cms.Infrastructure.Persistence;
 using Umbraco.Cms.Infrastructure.Persistence.SqlSyntax;
@@ -24,16 +27,23 @@ namespace DynamicDave.Umbraco.ListNavigator.Jump;
 /// <para>
 /// With a filter, Umbraco 19 no longer filters in SQL: <c>ContentSearchServiceBase</c> runs the editor's text as a
 /// full-text query against the search index (words and word prefixes, not a substring; a stop word such as "an" finds
-/// nothing; a GUID is a key filter) and sorts in the index. That cannot be mirrored in SQL, so a filtered list is read
-/// through Umbraco's own <see cref="IContentSearchService"/> / <see cref="IMediaSearchService"/>, which is what the list
-/// view service calls.
+/// nothing; a GUID is a key filter) and sorts in the index (a date sort is not applied: the list then comes in the
+/// index's default order). That cannot be mirrored in SQL, so a filtered list is read through Umbraco's own
+/// <see cref="IContentSearchService"/> / <see cref="IMediaSearchService"/>, which is what the list view service calls.
+/// To keep that fast on a large list, the service gets a searcher that only records the keys of the matches
+/// (<see cref="SearchKeyCapture"/>), so it loads no entities; the names and dates of those keys come from one query on
+/// the parent's children. When a site has replaced Umbraco's search service, the list is read through that service,
+/// entity by entity.
 /// </para>
 /// </summary>
 public sealed class JumpListQuery(
     IScopeProvider scopeProvider,
     IContentSearchService contentSearchService,
     IMediaSearchService mediaSearchService,
-    IIdKeyMap idKeyMap)
+    IIdKeyMap idKeyMap,
+    ISearcherResolver searcherResolver,
+    IServiceProvider serviceProvider,
+    ILogger<JumpListQuery> logger)
 {
     // Items per call to the search service when a filtered list is read
     private const int SearchPageSize = 500;
@@ -110,7 +120,7 @@ public sealed class JumpListQuery(
         }
     }
 
-    /// <summary>The filtered list as Umbraco's search service returns it to the list view, page by page.</summary>
+    /// <summary>The filtered list as Umbraco's search service returns it to the list view.</summary>
     private async Task<IReadOnlyList<JumpListRow>> ReadFilteredAsync(JumpList list, JumpField field, CancellationToken ct)
     {
         var isDocument = list.ObjectType == UmbConstants.ObjectTypes.Document;
@@ -128,6 +138,92 @@ public sealed class JumpListQuery(
 
         // As the list view service orders: the system field, the culture for a document's name
         var ordering = Ordering.By(FieldAlias(field), list.Direction, isDocument ? list.Culture : null);
+        IReadOnlyList<Guid>? keys;
+        try
+        {
+            keys = await SearchKeysAsync(list, isDocument, parentKey, ordering);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            // Umbraco changed how its search service is built or searches: read through the registered service instead
+            logger.LogWarning(e, "List Navigator could not read the filtered list's keys from the search index; reading it through the search service");
+            keys = null;
+        }
+
+        if (keys is not null)
+        {
+            var children = await ReadChildrenByKeyAsync(list, field, ct);
+            var found = new List<JumpListRow>(keys.Count);
+            foreach (var key in keys)
+            {
+                if (children.TryGetValue(key, out var row))
+                {
+                    found.Add(row);
+                }
+            }
+
+            return found;
+        }
+
+        return await ReadThroughServiceAsync(list, field, isDocument, parentKey, ordering, ct);
+    }
+
+    /// <summary>
+    /// The keys of the filtered list in the list view's order, from Umbraco's own search service with a searcher that
+    /// records them (<see cref="SearchKeyCapture"/>); null when the site uses another search service or the service did
+    /// not search the index.
+    /// </summary>
+    private async Task<IReadOnlyList<Guid>?> SearchKeysAsync(JumpList list, bool isDocument, Guid? parentKey, Ordering ordering)
+    {
+        var capture = new SearchKeyCapture(searcherResolver);
+        if (isDocument)
+        {
+            if (contentSearchService.GetType() != typeof(ContentSearchService))
+            {
+                return null;
+            }
+
+            await ActivatorUtilities.CreateInstance<ContentSearchService>(serviceProvider, capture)
+                .SearchChildrenAsync(list.Filter!, parentKey, [], ordering, false, 0, 1);
+        }
+        else
+        {
+            if (mediaSearchService.GetType() != typeof(MediaSearchService))
+            {
+                return null;
+            }
+
+            await ActivatorUtilities.CreateInstance<MediaSearchService>(serviceProvider, capture)
+                .SearchChildrenAsync(list.Filter!, parentKey, [], ordering, false, 0, 1);
+        }
+
+        return capture.Keys;
+    }
+
+    /// <summary>Every child of the list by key, with the value the list is sorted on (no filter, no order).</summary>
+    private async Task<Dictionary<Guid, JumpListRow>> ReadChildrenByKeyAsync(JumpList list, JumpField field, CancellationToken ct)
+    {
+        using var scope = scopeProvider.CreateScope(autoComplete: true);
+        var parts = new QueryParts(scope.SqlContext, list);
+        var value = field == JumpField.Name ? parts.NameColumn : parts.DateColumn(field);
+        var valueAlias = field == JumpField.Name ? "SortName" : "SortDate";
+        var sql = scope.SqlContext.Sql($"SELECT {parts.NodeId} AS NodeId, {parts.NodeKey} AS NodeKey, {value} AS {valueAlias}");
+        parts.AppendFromAndWhere(sql);
+
+        var rows = await scope.Database.FetchAsync<RowDto>(sql, ct);
+        var byKey = new Dictionary<Guid, JumpListRow>(rows.Count);
+        foreach (var r in rows)
+        {
+            byKey[r.NodeKey] = new JumpListRow(r.NodeId, r.SortName, AsUtc(r.SortDate));
+        }
+
+        return byKey;
+    }
+
+    /// <summary>The filtered list as a replaced search service returns it to the list view, page by page.</summary>
+    private async Task<IReadOnlyList<JumpListRow>> ReadThroughServiceAsync(
+        JumpList list, JumpField field, bool isDocument, Guid? parentKey, Ordering ordering, CancellationToken ct)
+    {
         var rows = new List<JumpListRow>();
         while (true)
         {
@@ -198,11 +294,14 @@ public sealed class JumpListQuery(
             _variant = _syntax.GetQuotedTableName("ccv");
 
             NodeId = Column(_node, "id");
+            NodeKey = Column(_node, "uniqueId");
             InvariantName = Column(_node, "text");
             NameColumn = HasCulture ? $"COALESCE({Column(_variant, "name")}, {InvariantName})" : InvariantName;
         }
 
         public string NodeId { get; }
+
+        public string NodeKey { get; }
 
         public string NameColumn { get; }
 
@@ -246,6 +345,8 @@ public sealed class JumpListQuery(
     private sealed class RowDto
     {
         public int NodeId { get; set; }
+
+        public Guid NodeKey { get; set; }
 
         public string? SortName { get; set; }
 
