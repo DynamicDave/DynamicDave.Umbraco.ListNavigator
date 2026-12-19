@@ -11,7 +11,7 @@ Replaces the paging bar of Umbraco's backoffice list views. Umbraco's own bar on
 - **The page is kept** after a browser reload.
 - **A jump bar** for content and media lists: A–Z when sorted by name, year and month when sorted by date.
 
-![The List Navigator bar](../../docs/screenshots/list-navigator-bar.png)
+![The List Navigator bar](https://raw.githubusercontent.com/DynamicDave/DynamicDave.Umbraco.ListNavigator/main/docs/screenshots/list-navigator-bar.png)
 
 The package changes nothing in your content and writes nothing to the database. It stores the page size and current page in the editor's browser only.
 
@@ -89,7 +89,7 @@ A reminder of the shortcuts is shown under the bar.
 
 ## Jump bar
 
-![The jump bar](../../docs/screenshots/jump-bar.png)
+![The jump bar](https://raw.githubusercontent.com/DynamicDave/DynamicDave.Umbraco.ListNavigator/main/docs/screenshots/jump-bar.png)
 
 For content and media lists, a jump bar shows above the pages:
 
