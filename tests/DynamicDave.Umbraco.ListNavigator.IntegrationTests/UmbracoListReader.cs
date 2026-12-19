@@ -32,14 +32,18 @@ internal sealed class UmbracoListReader(IContentListViewService documents, IMedi
 
     /// <summary>The list as JumpSearch sees it through the old per-position probes: name (culture name first) and the sort date.</summary>
     public static IListProbe Probe(IReadOnlyList<IContentBase> items, string orderBy, string? culture)
-        => new ItemsProbe(items.Select(i => new ListProbeItem(
+        => new ItemsProbe(Items(items, orderBy, culture));
+
+    /// <summary>The list in Umbraco's order as <see cref="JumpSearch.FindInList"/> takes it: name (culture name first) and the sort date.</summary>
+    public static List<ListProbeItem> Items(IReadOnlyList<IContentBase> items, string orderBy, string? culture)
+        => items.Select(i => new ListProbeItem(
             !string.IsNullOrEmpty(culture) && i is IContent c ? c.GetCultureName(culture) ?? c.Name : i.Name,
             orderBy switch
             {
                 "createDate" => i.CreateDate,
                 "updateDate" => i.UpdateDate,
                 _ => null,
-            })).ToList());
+            })).ToList();
 
     private sealed class ItemsProbe(List<ListProbeItem> items) : IListProbe
     {

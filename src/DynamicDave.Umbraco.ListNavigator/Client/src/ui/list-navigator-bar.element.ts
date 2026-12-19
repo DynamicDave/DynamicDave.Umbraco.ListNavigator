@@ -29,7 +29,8 @@ const STEPS = [100, 10] as const;
 
 /**
  * The paging bar drawn in place of Umbraco's `umb-collection-pagination` (spec §4.2).
- * Navigation always goes through `pagination.setCurrentPageNumber` / `setPageSize`.
+ * Navigation always goes through `pagination.setCurrentPageNumber`; a page-size change also calls `setPageSize`
+ * and `setFilter({ take, skip })`.
  */
 @customElement(LIST_NAVIGATOR_BAR_TAG)
 export class ListNavigatorBarElement extends UmbLitElement {
@@ -134,9 +135,13 @@ export class ListNavigatorBarElement extends UmbLitElement {
     const ctx = this.collectionContext;
     if (!ctx || !Number.isFinite(size) || size <= 0 || size === this._pageSize) return;
     const firstItemIndex = (this._currentPage - 1) * this._pageSize;
+    const page = pageForFirstItem(firstItemIndex, size);
     ctx.pagination.setPageSize(size);
-    ctx.updateFilter({ take: size });
-    ctx.pagination.setCurrentPageNumber(pageForFirstItem(firstItemIndex, size));
+    ctx.pagination.setCurrentPageNumber(page);
+    // `setFilter` loads; `updateFilter` does not. A page change only loads when the skip moves, and from 17.7.0/18.2.0
+    // on not even then when the filter already has that skip (page 1, or a first item aligned to the new size).
+    // Umbraco debounces the load, so this and the page change's own `setFilter({ skip })` make one request.
+    ctx.setFilter({ take: size, skip: (page - 1) * size });
     this._pageSize = size;
     const alias = ctx.manifest?.alias;
     if (this.#userUnique && alias) {
@@ -160,6 +165,8 @@ export class ListNavigatorBarElement extends UmbLitElement {
 
   #onKeydown(e: KeyboardEvent) {
     if (!this.isConnected || this.offsetParent === null || !this.collectionContext) return;
+    // No bar drawn (a single page at the configured size): the keys are not ours to swallow.
+    if (!shouldRender(this._totalPages, this._pageSize, this.#configuredSize)) return;
     const path = e.composedPath();
     if (isModalEvent(path, document)) return; // a modal is open over the list: its keys are not ours
     const target = path[0] ?? e.target;
@@ -258,7 +265,7 @@ export class ListNavigatorBarElement extends UmbLitElement {
 
     return html`
       <div class="top">
-        <span class="range">${this.#t("ddListNavigator_range", this.#n(from), this.#n(to), this.#n(this._totalItems))}</span>
+        <span class="range" aria-live="polite">${this.#t("ddListNavigator_range", this.#n(from), this.#n(to), this.#n(this._totalItems))}</span>
         <label class="size">
           <span>${this.#t("ddListNavigator_pageSize")}</span>
           <uui-select
@@ -288,7 +295,7 @@ export class ListNavigatorBarElement extends UmbLitElement {
         </div>
         <div class="goto">
           <uui-input
-            label=${this.#t("ddListNavigator_goTo")}
+            label=${errorText ? `${this.#t("ddListNavigator_goTo")}: ${errorText}` : this.#t("ddListNavigator_goTo")}
             placeholder=${this.#t("ddListNavigator_goTo")}
             inputmode="numeric"
             @input=${(e: Event) => {

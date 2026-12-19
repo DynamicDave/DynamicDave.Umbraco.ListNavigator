@@ -59,6 +59,7 @@ function makeContextClass() {
     items = state<unknown[]>([]);
     filter = this.filterState;
     updateFilter = vi.fn((f: Record<string, unknown>) => this.filterState.set({ ...this.filterState.value, ...f }));
+    setFilter = vi.fn((f: Record<string, unknown>) => this.filterState.set({ ...this.filterState.value, ...f }));
     getHostElement() {
       return this.host;
     }
@@ -186,6 +187,24 @@ describe("installConfigPatch", () => {
     ctx.provideEntity({ getUnique: () => "p1" });
     expect(ctx.pagination.setPageSize).toHaveBeenCalledTimes(1);
     expect(ctx.updateFilter).toHaveBeenCalledTimes(1);
+  });
+
+  it("config_patch_late_identity_inside_a_modal_keeps_the_configured_size", () => {
+    // A picker's collection may be configured before its host is in the modal: the check is made again once the
+    // parent is known.
+    const Ctx = makeContextClass();
+    installConfigPatch(Ctx, () => allOn, () => "u1", memoryStorage({ [SIZE_KEY]: "500" }));
+    const ctx = new Ctx();
+
+    ctx.setConfig({ pageSize: 50 });
+    const modal = document.createElement("uui-modal-sidebar");
+    document.body.append(modal);
+    modal.attachShadow({ mode: "open" }).append(ctx.host);
+    ctx.provideEntity({ getUnique: () => "p1" });
+
+    expect(ctx.pagination.setPageSize).not.toHaveBeenCalled();
+    expect(ctx.updateFilter).not.toHaveBeenCalled();
+    expect(ctx.getConfig()?.pageSize).toBe(50);
   });
 
   it("config_patch_late_identity_keeps_the_remembered_page", () => {

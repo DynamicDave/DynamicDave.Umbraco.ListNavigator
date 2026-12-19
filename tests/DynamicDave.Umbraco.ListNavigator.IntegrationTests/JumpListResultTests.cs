@@ -6,8 +6,9 @@ using Umbraco.Cms.Core.Services;
 namespace DynamicDave.Umbraco.ListNavigator.IntegrationTests;
 
 /// <summary>
-/// A jump through the lean query lands on the same page as the binary search over Umbraco's own list, and a request
-/// that Umbraco's list service refuses is refused with the same status.
+/// A jump through the lean query lands on the same page as the same search over Umbraco's own list (a letter: the first
+/// name in its bucket; a month: the binary search), a letter jump lands on a name of that letter whenever the list has
+/// one, and a request that Umbraco's list service refuses is refused with the same status.
 /// </summary>
 [Collection(ListSiteCollection.Name)]
 public sealed class JumpListResultTests(ListSiteFixture site)
@@ -38,15 +39,35 @@ public sealed class JumpListResultTests(ListSiteFixture site)
     {
         var parent = variant ? site.VariantFolder.Key : site.InvariantFolder.Key;
         var items = (await Umbraco.ReadDocumentsAsync(parent, null, "name", culture, direction, null)).Items;
-        var reference = UmbracoListReader.Probe(items, "name", culture);
+        var reference = UmbracoListReader.Items(items, "name", culture);
         var list = (await Resolver.ResolveDocumentAsync(parent, null, "name", culture, direction, null)).List!;
 
-        foreach (var letter in "#ABCDEIKMOSUXZ")
+        foreach (var letter in "#ABCDEIKLMOSTUXZ")
         {
             var target = new LetterTarget(letter);
-            var expected = await JumpSearch.FindAsync(reference, target, direction == Direction.Descending, PageSize, CancellationToken.None);
+            var expected = JumpSearch.FindInList(reference, target, direction == Direction.Descending, PageSize);
             var actual = await ListJump.FindAsync(Query, list, target, PageSize, CancellationToken.None);
             Assert.Equal(expected, actual);
+        }
+    }
+
+    [Theory]
+    [InlineData(false, Direction.Ascending, null)]
+    [InlineData(false, Direction.Descending, null)]
+    [InlineData(true, Direction.Ascending, "nl-NL")]
+    public async Task Letter_jumps_land_on_the_first_name_of_the_letter_in_Umbraco_list(bool variant, Direction direction, string? culture)
+    {
+        // The fixture's names include Ørsted, Œuvre, ß-test, Ångström and lowercase initials, which the database does
+        // not sort in the jump bar's A–Z order (on SQLite the culture name sorts lowercase after Z)
+        var parent = variant ? site.VariantFolder.Key : site.InvariantFolder.Key;
+        var items = UmbracoListReader.Items((await Umbraco.ReadDocumentsAsync(parent, null, "name", culture, direction, null)).Items, "name", culture);
+        var list = (await Resolver.ResolveDocumentAsync(parent, null, "name", culture, direction, null)).List!;
+
+        foreach (var letter in items.Select(i => NameBucket.Of(i.Name)).Distinct())
+        {
+            var first = items.FindIndex(i => NameBucket.Of(i.Name) == letter);
+            var actual = await ListJump.FindAsync(Query, list, new LetterTarget(letter), PageSize, CancellationToken.None);
+            Assert.True(first / PageSize + 1 == actual.PageNumber, $"{letter}: first at {first} ({items[first].Name}), landed on page {actual.PageNumber}");
         }
     }
 
@@ -79,11 +100,11 @@ public sealed class JumpListResultTests(ListSiteFixture site)
         foreach (var direction in new[] { Direction.Ascending, Direction.Descending })
         {
             var items = (await Umbraco.ReadMediaAsync(site.MediaFolder.Key, null, "name", direction, null)).Items;
-            var reference = UmbracoListReader.Probe(items, "name", null);
+            var reference = UmbracoListReader.Items(items, "name", null);
             var list = (await Resolver.ResolveMediaAsync(site.MediaFolder.Key, null, "name", direction, null)).List!;
-            foreach (var letter in "#AEMZ")
+            foreach (var letter in "#AEMOSZ")
             {
-                var expected = await JumpSearch.FindAsync(reference, new LetterTarget(letter), direction == Direction.Descending, PageSize, CancellationToken.None);
+                var expected = JumpSearch.FindInList(reference, new LetterTarget(letter), direction == Direction.Descending, PageSize);
                 Assert.Equal(expected, await ListJump.FindAsync(Query, list, new LetterTarget(letter), PageSize, CancellationToken.None));
             }
 

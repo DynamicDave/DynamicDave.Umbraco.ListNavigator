@@ -14,7 +14,9 @@ internal static class InterfaceMethod
     {
         var method = Find(typeof(TService), name, typeof(TArg))
             ?? throw new MissingMethodException(typeof(TService).FullName, name);
-        return (service, arg) => (TResult)method.Invoke(service, [arg])!;
+        // An open-instance delegate: dispatched like a direct interface call, without reflection per call, and an
+        // exception from the service arrives as itself rather than wrapped in a TargetInvocationException.
+        return method.CreateDelegate<Func<TService, TArg, TResult>>();
     }
 
     private static MethodInfo? Find(Type type, string name, Type argument) =>

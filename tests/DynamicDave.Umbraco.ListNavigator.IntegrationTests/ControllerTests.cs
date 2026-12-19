@@ -25,7 +25,7 @@ public sealed class ControllerTests(ListSiteFixture site)
     public async Task Jump_returns_the_page_of_the_letter()
     {
         var items = (await Reader().ReadDocumentsAsync(site.InvariantFolder.Key, null, "name", null, Direction.Ascending, null)).Items;
-        var expected = await JumpSearch.FindAsync(UmbracoListReader.Probe(items, "name", null), new LetterTarget('M'), false, PageSize, CancellationToken.None);
+        var expected = JumpSearch.FindInList(UmbracoListReader.Items(items, "name", null), new LetterTarget('M'), false, PageSize);
 
         var result = await Controller(allow: true).JumpDocument(CancellationToken.None, site.InvariantFolder.Key, "name", pageSize: PageSize, letter: "m");
 
@@ -55,7 +55,7 @@ public sealed class ControllerTests(ListSiteFixture site)
     public async Task Jump_in_a_filtered_list_counts_within_that_list(string filter, char letter)
     {
         var items = (await Reader().ReadDocumentsAsync(site.InvariantFolder.Key, null, "name", null, Direction.Ascending, filter)).Items;
-        var expected = await JumpSearch.FindAsync(UmbracoListReader.Probe(items, "name", null), new LetterTarget(letter), false, 1, CancellationToken.None);
+        var expected = JumpSearch.FindInList(UmbracoListReader.Items(items, "name", null), new LetterTarget(letter), false, 1);
 
         var result = await Controller(allow: true).JumpDocument(
             CancellationToken.None, site.InvariantFolder.Key, "name", filter: filter, pageSize: 1, letter: letter.ToString());
@@ -71,7 +71,7 @@ public sealed class ControllerTests(ListSiteFixture site)
     {
         const string filter = "edition";
         var items = (await Reader().ReadMediaAsync(site.MediaFolder.Key, null, "createDate", Direction.Descending, filter)).Items;
-        var expected = await JumpSearch.FindAsync(UmbracoListReader.Probe(items, "createDate", null), new MonthTarget(2021, 3), true, 1, CancellationToken.None);
+        var expected = JumpSearch.FindInList(UmbracoListReader.Items(items, "createDate", null), new MonthTarget(2021, 3), true, 1);
         var controller = Controller(allow: true);
 
         var jump = await controller.JumpMedia(CancellationToken.None, site.MediaFolder.Key, "createDate", Direction.Descending, filter, pageSize: 1, year: 2021, month: 3);

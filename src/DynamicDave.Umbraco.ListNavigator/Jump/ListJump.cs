@@ -6,9 +6,10 @@ namespace DynamicDave.Umbraco.ListNavigator.Jump;
 public static class ListJump
 {
     /// <summary>
-    /// The page of the first item that is not before the target. A letter runs <see cref="JumpSearch"/> in memory over
-    /// the list's names; a month counts the items before it in one query. A filtered list comes from the search index,
-    /// in the index's order, so a month is searched in its rows like a letter.
+    /// The page of the target. A letter is looked up in memory over the list's names
+    /// (<see cref="JumpSearch.FindInList"/>: the first name in the letter's bucket); a month counts the items before it
+    /// in one query. A filtered list comes from the search index, in the index's order, so a month is looked up in its
+    /// rows like a letter: the first row of the month in the order the rows came in.
     /// </summary>
     public static async Task<JumpResult> FindAsync(JumpListQuery query, JumpList list, JumpTarget target, int pageSize, CancellationToken ct)
     {
@@ -17,7 +18,7 @@ public static class ListJump
             case LetterTarget when list.Field == JumpField.Name:
             case MonthTarget when list.Field is (JumpField.CreateDate or JumpField.UpdateDate) && JumpListQuery.IsFiltered(list):
                 var rows = await query.ReadAsync(list, ct);
-                return await JumpSearch.FindAsync(new RowsProbe(rows), target, list.Direction == Direction.Descending, pageSize, ct);
+                return JumpSearch.FindInList(Items(rows), target, list.Direction == Direction.Descending, pageSize);
 
             case MonthTarget month when list.Field is JumpField.CreateDate or JumpField.UpdateDate:
                 var (total, before) = await query.CountMonthAsync(list, month, ct);
@@ -54,11 +55,6 @@ public static class ListJump
         _ => false,
     };
 
-    private sealed class RowsProbe(IReadOnlyList<JumpListRow> rows) : IListProbe
-    {
-        public Task<ProbePage> ReadAsync(int skip, CancellationToken ct)
-            => Task.FromResult(new ProbePage(
-                rows.Count,
-                skip >= 0 && skip < rows.Count ? new ListProbeItem(rows[skip].Name, rows[skip].Date) : null));
-    }
+    private static List<ListProbeItem> Items(IReadOnlyList<JumpListRow> rows)
+        => rows.Select(r => new ListProbeItem(r.Name, r.Date)).ToList();
 }

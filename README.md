@@ -8,6 +8,8 @@ The backoffice UI is localized in English and Dutch (`src/DynamicDave.Umbraco.Li
 
 Backoffice package for Umbraco 17, 18 and 19 (`DynamicDave.Umbraco.ListNavigator`; this branch is the 19.x line for Umbraco 19). See [the package README](src/DynamicDave.Umbraco.ListNavigator/README.md) for what it does, configuration and limitations.
 
+The month jump counts months in UTC (as Umbraco stores the dates), while the backoffice shows local times: near midnight at a month boundary an item can count toward the neighbouring month.
+
 ## Versions and branches
 
 | Umbraco | Package version | Branch |
@@ -16,6 +18,18 @@ Backoffice package for Umbraco 17, 18 and 19 (`DynamicDave.Umbraco.ListNavigator
 | 17 and 18 | 18.0.x | `umbraco-17-18` |
 
 `main` always carries the newest Umbraco major; older lines keep their own branch for fixes.
+
+## Tests
+
+```
+dotnet test                                    # unit and integration tests; the integration tests boot the TestSite on SQLite
+dotnet test -p:TestSiteUmbracoVersion=18.4.0   # the same build, run on another Umbraco version
+cd src/DynamicDave.Umbraco.ListNavigator/Client && npm test
+```
+
+The integration tests run on SQL Server when `LISTNAVIGATOR_TEST_SQLSERVER` holds a connection string to a server
+(for example `Server=(localdb)\MSSQLLocalDB;Integrated Security=true;TrustServerCertificate=true`). Each run creates a
+uniquely named database there and drops it afterwards.
 
 ## License
 

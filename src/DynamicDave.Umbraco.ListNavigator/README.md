@@ -11,7 +11,7 @@ Replaces the paging bar of Umbraco's backoffice list views. Umbraco's own bar on
 - **The page is kept** after a browser reload.
 - **A jump bar** for content and media lists: A–Z when sorted by name, year and month when sorted by date.
 
-![The List Navigator bar](../../docs/screenshots/list-navigator-bar.png)
+![The List Navigator bar](https://raw.githubusercontent.com/DynamicDave/DynamicDave.Umbraco.ListNavigator/main/docs/screenshots/list-navigator-bar.png)
 
 The package changes nothing in your content and writes nothing to the database. It stores the page size and current page in the editor's browser only.
 
@@ -89,19 +89,19 @@ A reminder of the shortcuts is shown under the bar.
 
 ## Jump bar
 
-![The jump bar](../../docs/screenshots/jump-bar.png)
+![The jump bar](https://raw.githubusercontent.com/DynamicDave/DynamicDave.Umbraco.ListNavigator/main/docs/screenshots/jump-bar.png)
 
 For content and media lists, a jump bar shows above the pages:
 
-- **Sorted by name**: the letters A–Z and `#`. Click a letter to go to the page where the first item starting with that letter is. A letter without items takes you to the next item in the list's order. `#` is for names that start with a digit, a symbol, or nothing. Accents and case are ignored, so `éclair` is under E.
-- **Sorted by create date or update date**: a year choice and the twelve months. The years come from the first and last item of the list. Dates only work when that date is a column in the list view's configuration (the same restriction Umbraco puts on sorting).
+- **Sorted by name**: the letters A–Z and `#`. Click a letter to go to the page where the first item starting with that letter is. A letter without items takes you to the next item in the list's order. `#` is for names that start with a digit, a symbol, or nothing. Accents and case are ignored, so `éclair` is under E, and a few letters are filed with the letter they are written with: `Æ` under A, `Ø` and `Œ` under O, `ß` under S, `Ł` under L, `Đ`/`Ð` under D, `Þ` under T.
+- **Sorted by create date or update date**: a year choice and the twelve months. The years come from the first and last item of the list. Dates only work when that date is a column in the list view's configuration (the same restriction Umbraco puts on sorting). Months and years are counted in UTC, the way Umbraco stores the dates; the backoffice shows them in your local time. An item created in the first hours of a month in a time zone ahead of UTC (for example 00:30 on 1 March in Amsterdam, 23:30 on 28 February in UTC) counts toward the previous month, so at a month boundary the jump can land one page early or late.
 - **Any other sort** (sort order, a custom property): no jump bar.
 
 A jump respects what you see: the search filter you typed, the sort direction, the culture and your permissions. In descending order, "M" lands on the first M seen from the top.
 
 It is fast. The package reads the names or dates of the list's children in one ordered database query and finds the page from that, in the same order Umbraco sorts the list. On a list of 100,000 children that takes a fraction of a second on SQL Server and on SQLite.
 
-**Known limitation:** the database sorts text by its own collation, while the jump compares first letters itself (ignoring case and accents). For names that start with an unusual accented or special character the two can disagree, and the jump then lands on the neighbouring page. It never fails or shows an error.
+The database sorts text by its own collation, which does not always put the letters in A–Z order (a Danish collation puts Æ, Ø and Å after Z; on SQLite lowercase names can follow the uppercase ones). A letter jump therefore goes to the first item of that letter in the list's own order, wherever the collation put it. Only a letter without items lands next to where it would be.
 
 ## Supported versions
 

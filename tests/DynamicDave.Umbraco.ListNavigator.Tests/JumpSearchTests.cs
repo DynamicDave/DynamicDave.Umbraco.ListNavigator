@@ -119,6 +119,85 @@ public class JumpSearchTests
         Assert.True(probe.Reads <= 19, $"reads: {probe.Reads}");
     }
 
+    private static List<ListProbeItem> Names(params string[] names) => names.Select(n => new ListProbeItem(n, null)).ToList();
+
+    private static List<ListProbeItem> Names(params (string Name, int Count)[] groups)
+        => groups.SelectMany(g => Enumerable.Range(0, g.Count).Select(i => new ListProbeItem(g.Name + i, null))).ToList();
+
+    [Fact]
+    public void In_list_letter_lands_on_first_name_of_the_bucket_when_a_danish_collation_puts_A_ring_after_Z()
+    {
+        // Danish_Norwegian: Æ, Ø, Å sort after Z. Å decomposes to A, so a binary search for B that probes an Å item
+        // reads "A, before B" and runs off to the end of the list.
+        var items = Names(("A", 10), ("B", 10), ("M", 10), ("Z", 10), ("Æble", 10), ("Øl", 10), ("Ålborg", 60));
+
+        Assert.Equal(new JumpResult(2, 10, 120), JumpSearch.FindInList(items, new LetterTarget('B'), false, 10));
+        Assert.Equal(new JumpResult(1, 0, 120), JumpSearch.FindInList(items, new LetterTarget('A'), false, 10));
+        Assert.Equal(new JumpResult(3, 20, 120), JumpSearch.FindInList(items, new LetterTarget('M'), false, 10));
+        Assert.Equal(new JumpResult(4, 30, 120), JumpSearch.FindInList(items, new LetterTarget('Z'), false, 10));
+    }
+
+    [Fact]
+    public void In_list_letter_lands_on_first_name_of_the_bucket_when_lowercase_sorts_after_Z()
+    {
+        // SQLite orders the culture name with a binary collation: lowercase initials form a second run after Z
+        var items = Names("Apple", "Banana", "Mango", "Zebra", "apple pie", "banana split", "mango lassi", "zebra crossing");
+
+        Assert.Equal(new JumpResult(1, 0, 8), JumpSearch.FindInList(items, new LetterTarget('b'), false, 2));
+        Assert.Equal(new JumpResult(2, 2, 8), JumpSearch.FindInList(items, new LetterTarget('M'), false, 2));
+    }
+
+    [Fact]
+    public void In_list_letter_files_O_slash_and_ligatures_with_their_letter_in_a_latin1_order()
+    {
+        // Latin1_General: Ø with O, Æ with AE, ß with SS
+        var items = Names("Aardvark", "Æble", "Apple", "Olive", "Ørsted", "Oslo", "Sand", "ß-test", "Sun");
+
+        Assert.Equal(new JumpResult(1, 0, 9), JumpSearch.FindInList(items, new LetterTarget('A'), false, 3));
+        Assert.Equal(new JumpResult(2, 3, 9), JumpSearch.FindInList(items, new LetterTarget('O'), false, 3));
+        Assert.Equal(new JumpResult(3, 6, 9), JumpSearch.FindInList(items, new LetterTarget('S'), false, 3));
+    }
+
+    [Fact]
+    public void In_list_letter_descending_takes_the_first_name_seen_from_the_top()
+    {
+        var items = Names(("Z", 10), ("M", 40), ("A", 60));
+        Assert.Equal(new JumpResult(1, 0, 110), JumpSearch.FindInList(items, new LetterTarget('M'), true, 25));
+        Assert.Equal(new JumpResult(3, 50, 110), JumpSearch.FindInList(items, new LetterTarget('A'), true, 25));
+    }
+
+    [Fact]
+    public void In_list_absent_letter_falls_back_to_the_search()
+    {
+        var items = Names(("A", 120), ("B", 30), ("M", 50));
+        Assert.Equal(new JumpResult(4, 150, 200), JumpSearch.FindInList(items, new LetterTarget('C'), false, 50));
+        Assert.Equal(new JumpResult(4, 150, 200), JumpSearch.FindInList(items, new LetterTarget('Z'), false, 50));
+        Assert.Equal(new JumpResult(1, 0, 0), JumpSearch.FindInList([], new LetterTarget('A'), false, 50));
+    }
+
+    private static List<ListProbeItem> Dates(params (int Year, int Month, int Count)[] groups)
+        => groups.SelectMany(g => Enumerable.Range(0, g.Count).Select(i => new ListProbeItem(null, new DateTime(g.Year, g.Month, 1 + i)))).ToList();
+
+    [Fact]
+    public void In_list_month_takes_the_first_item_of_the_month_in_the_order_the_rows_came_in()
+    {
+        // Asked for descending, but the rows came back ascending (as the search index may return them)
+        var items = Dates((2024, 1, 5), (2024, 2, 5), (2024, 4, 5), (2024, 5, 5));
+
+        Assert.Equal(new JumpResult(2, 4, 20), JumpSearch.FindInList(items, new MonthTarget(2024, 2), true, 4)); // index 5
+        Assert.Equal(new JumpResult(3, 8, 20), JumpSearch.FindInList(items, new MonthTarget(2024, 3), true, 4)); // absent: April, index 10
+        Assert.Equal(new JumpResult(5, 16, 20), JumpSearch.FindInList(items, new MonthTarget(2030, 1), true, 4)); // after the last
+    }
+
+    [Fact]
+    public void In_list_month_descending_rows_fall_back_in_their_own_direction()
+    {
+        var items = Dates((2024, 5, 5), (2024, 4, 5), (2024, 2, 5), (2024, 1, 5));
+
+        Assert.Equal(new JumpResult(3, 8, 20), JumpSearch.FindInList(items, new MonthTarget(2024, 3), false, 4)); // absent: February, index 10
+        Assert.Equal(new JumpResult(4, 12, 20), JumpSearch.FindInList(items, new MonthTarget(2024, 1), false, 4)); // index 15
+    }
+
     [Theory]
     [InlineData(0, 200, 50, 1, 0)]
     [InlineData(49, 200, 50, 1, 0)]
