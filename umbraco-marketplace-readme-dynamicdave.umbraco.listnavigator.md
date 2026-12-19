@@ -9,7 +9,7 @@ Find your way in long lists. List Navigator replaces the bare first / previous /
 - **Page size** of 25, 50, 100, 250 or 500, remembered per user and per list
 - **Keyboard shortcuts** to step through pages
 - **The page is kept** after a browser reload, and when you come back from an item on any supported version
-- **Jump bar** for content and media: A–Z when sorted by name, year and month when sorted by date. It respects your filter, sort and permissions, and is fast on lists of 100,000 items
+- **Jump bar** for content and media: A–Z when sorted by name, year and month when sorted by date. It respects your filter, sort and permissions, and is fast on lists of 10,000 items
 - Works in content, media, members, users and other lists; pickers and modals are never touched
 - Each kind of list can be switched off in `appsettings.json`
 - Falls back to Umbraco's own bar if an Umbraco update changes its internals
