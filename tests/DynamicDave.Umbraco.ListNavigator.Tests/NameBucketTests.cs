@@ -12,6 +12,21 @@ public class NameBucketTests
         => Assert.Equal(expected, NameBucket.Of(name));
 
     [Theory]
+    [InlineData("Ørsted", 'O')]
+    [InlineData("øl", 'O')]
+    [InlineData("Æble", 'A')]
+    [InlineData("ærø", 'A')]
+    [InlineData("Œuvre", 'O')]
+    [InlineData("ß-test", 'S')]
+    [InlineData("Łódź", 'L')]
+    [InlineData("Đakovo", 'D')]
+    [InlineData("Ðorg", 'D')]
+    [InlineData("Þórr", 'T')]
+    [InlineData("Ångström", 'A')]
+    public void Bucket_folds_letters_that_do_not_decompose(string name, char expected)
+        => Assert.Equal(expected, NameBucket.Of(name));
+
+    [Theory]
     [InlineData("3D-printer")]
     [InlineData("\"Quoted\"")]
     [InlineData("")]

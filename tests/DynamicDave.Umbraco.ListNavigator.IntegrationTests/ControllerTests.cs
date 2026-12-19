@@ -25,7 +25,7 @@ public sealed class ControllerTests(ListSiteFixture site)
     public async Task Jump_returns_the_page_of_the_letter()
     {
         var items = (await Reader().ReadDocumentsAsync(site.InvariantFolder.Key, null, "name", null, Direction.Ascending, null)).Items;
-        var expected = await JumpSearch.FindAsync(UmbracoListReader.Probe(items, "name", null), new LetterTarget('M'), false, PageSize, CancellationToken.None);
+        var expected = JumpSearch.FindInList(UmbracoListReader.Items(items, "name", null), new LetterTarget('M'), false, PageSize);
 
         var result = await Controller(allow: true).JumpDocument(CancellationToken.None, site.InvariantFolder.Key, "name", pageSize: PageSize, letter: "m");
 
