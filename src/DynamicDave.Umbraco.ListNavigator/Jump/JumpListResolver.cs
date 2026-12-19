@@ -22,10 +22,17 @@ public sealed class JumpListResolver(
     IMediaTypeService mediaTypeService,
     IDataTypeService dataTypeService)
 {
+    // Both GetById(Guid) members moved to a base interface in Umbraco 18, so a direct call compiled against 17 fails there
+    private static readonly Func<IContentService, Guid, IContent?> GetContent =
+        InterfaceMethod.Bind<IContentService, Guid, IContent?>(nameof(IContentService.GetById));
+
+    private static readonly Func<IMediaService, Guid, IMedia?> GetMedia =
+        InterfaceMethod.Bind<IMediaService, Guid, IMedia?>(nameof(IMediaService.GetById));
+
     public async Task<JumpListResolution> ResolveDocumentAsync(
         Guid parentKey, Guid? dataTypeKey, string orderBy, string? culture, Direction direction, string? filter)
     {
-        var parent = contentService.GetById(parentKey);
+        var parent = GetContent(contentService, parentKey);
         if (parent is null)
         {
             return Refuse(ContentCollectionOperationStatus.ContentNotFound);
@@ -48,7 +55,7 @@ public sealed class JumpListResolver(
         IMediaType? mediaType = null;
         if (parentKey is { } key)
         {
-            var parent = mediaService.GetById(key);
+            var parent = GetMedia(mediaService, key);
             if (parent is null)
             {
                 return Refuse(ContentCollectionOperationStatus.ContentNotFound);
