@@ -29,7 +29,10 @@ public static class ListJump
         }
     }
 
-    /// <summary>The dates of the first and last item in list order; nulls for an empty list or one not sorted on a date.</summary>
+    /// <summary>
+    /// The oldest and newest date of the list, in the list's direction (the dates of its first and last item when it is
+    /// sorted on that date); nulls for an empty list or one not sorted on a date.
+    /// </summary>
     public static async Task<(DateTime? First, DateTime? Last)> BoundsAsync(JumpListQuery query, JumpList list, CancellationToken ct)
     {
         if (list.Field is not (JumpField.CreateDate or JumpField.UpdateDate))
@@ -39,8 +42,16 @@ public static class ListJump
 
         if (JumpListQuery.IsFiltered(list))
         {
-            var rows = await query.ReadAsync(list, ct);
-            return rows.Count == 0 ? (null, null) : (rows[0].Date, rows[^1].Date);
+            // The index need not sort a filtered list on the date, so its first and last rows are not the ends of the
+            // range: take the oldest and newest date, in the list's direction.
+            var dates = (await query.ReadAsync(list, ct)).Select(r => r.Date).OfType<DateTime>().ToList();
+            if (dates.Count == 0)
+            {
+                return (null, null);
+            }
+
+            var (oldest, newest) = (dates.Min(), dates.Max());
+            return list.Direction == Direction.Descending ? (newest, oldest) : (oldest, newest);
         }
 
         var (min, max) = await query.DateRangeAsync(list, ct);

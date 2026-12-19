@@ -49,7 +49,10 @@ public sealed class ListSiteFixture : IAsyncLifetime
 
     public IMedia MediaFolder { get; private set; } = null!;
 
-    /// <summary>A media list whose "Report" items span many months (one or two a month), plus two that do not match "report".</summary>
+    /// <summary>
+    /// A media list whose "Report" items span many months (one or two a month), created out of date order, plus two that
+    /// do not match "report".
+    /// </summary>
     public IMedia MonthsMediaFolder { get; private set; } = null!;
 
     public const int Reports = 24;
@@ -174,7 +177,8 @@ public sealed class ListSiteFixture : IAsyncLifetime
         for (var i = 0; i < Reports; i++)
         {
             lastReport = media.CreateMedia($"Report {i:00}", MonthsMediaFolder, UmbConstants.Conventions.MediaTypes.Folder);
-            lastReport.CreateDate = new DateTime(2020, 1, 10, 9, 0, 0).AddDays(i * 20);
+            // Created out of date order (and out of name order), so neither the id nor the name gives the date order
+            lastReport.CreateDate = new DateTime(2020, 1, 10, 9, 0, 0).AddDays((i * 7 % Reports) * 20);
             media.Save(lastReport);
         }
 

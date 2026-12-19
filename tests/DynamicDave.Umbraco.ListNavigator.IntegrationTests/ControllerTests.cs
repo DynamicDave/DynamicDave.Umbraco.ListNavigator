@@ -82,7 +82,8 @@ public sealed class ControllerTests(ListSiteFixture site, ITestOutputHelper outp
         Assert.Equal(2, items.Count);
         Assert.Equal((expected.PageNumber, expected.Skip, expected.Total), (body.PageNumber, body.Skip, body.Total));
         var range = Assert.IsType<BoundsResponse>(Assert.IsType<OkObjectResult>(bounds).Value);
-        Assert.Equal((items[0].CreateDate, items[^1].CreateDate), (range.First!.Value, range.Last!.Value));
+        var created = items.Select(i => i.CreateDate).ToList();
+        Assert.Equal((created.Max(), created.Min()), (range.First!.Value, range.Last!.Value)); // descending: newest first
     }
 
     // The search index need not return a filtered list in the requested date direction; a month jump must land where
@@ -115,6 +116,7 @@ public sealed class ControllerTests(ListSiteFixture site, ITestOutputHelper outp
             }
             else
             {
+                // No item in the month: the item nearest to it when the rows are not in date order
                 var expected = JumpSearch.FindInList(UmbracoListReader.Items(items, orderBy, null), new MonthTarget(month.Year, month.Month), direction == Direction.Descending, pageSize);
                 Assert.Equal(expected.PageNumber, body.PageNumber);
             }
@@ -122,7 +124,8 @@ public sealed class ControllerTests(ListSiteFixture site, ITestOutputHelper outp
 
         var bounds = await controller.BoundsMedia(CancellationToken.None, site.MonthsMediaFolder.Key, orderBy, direction, filter);
         var range = Assert.IsType<BoundsResponse>(Assert.IsType<OkObjectResult>(bounds).Value);
-        Assert.Equal((dates[0], dates[^1]), (range.First!.Value, range.Last!.Value));
+        var ends = direction == Direction.Descending ? (dates.Max(), dates.Min()) : (dates.Min(), dates.Max());
+        Assert.Equal(ends, (range.First!.Value, range.Last!.Value));
     }
 
     [Theory]
