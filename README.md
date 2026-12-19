@@ -6,7 +6,7 @@ A better paging bar for Umbraco backoffice list views: an item count, page numbe
 
 The backoffice UI is localized in English and Dutch (`src/DynamicDave.Umbraco.ListNavigator/Client/src/localization`).
 
-Backoffice package for Umbraco 17 and 18 (`DynamicDave.Umbraco.ListNavigator`; this is the 18.0.x line, a 19.x line follows for Umbraco 19). See [the package README](src/DynamicDave.Umbraco.ListNavigator/README.md) for what it does, configuration and limitations.
+Backoffice package for Umbraco 17, 18 and 19 (`DynamicDave.Umbraco.ListNavigator`; this branch is the 19.x line for Umbraco 19). See [the package README](src/DynamicDave.Umbraco.ListNavigator/README.md) for what it does, configuration and limitations.
 
 ## Versions and branches
 

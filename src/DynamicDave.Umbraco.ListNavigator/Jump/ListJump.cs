@@ -7,13 +7,15 @@ public static class ListJump
 {
     /// <summary>
     /// The page of the first item that is not before the target. A letter runs <see cref="JumpSearch"/> in memory over
-    /// the list's names; a month counts the items before it in one query.
+    /// the list's names; a month counts the items before it in one query. A filtered list comes from the search index,
+    /// in the index's order, so a month is searched in its rows like a letter.
     /// </summary>
     public static async Task<JumpResult> FindAsync(JumpListQuery query, JumpList list, JumpTarget target, int pageSize, CancellationToken ct)
     {
         switch (target)
         {
             case LetterTarget when list.Field == JumpField.Name:
+            case MonthTarget when list.Field is (JumpField.CreateDate or JumpField.UpdateDate) && JumpListQuery.IsFiltered(list):
                 var rows = await query.ReadAsync(list, ct);
                 return await JumpSearch.FindAsync(new RowsProbe(rows), target, list.Direction == Direction.Descending, pageSize, ct);
 
@@ -32,6 +34,12 @@ public static class ListJump
         if (list.Field is not (JumpField.CreateDate or JumpField.UpdateDate))
         {
             return (null, null);
+        }
+
+        if (JumpListQuery.IsFiltered(list))
+        {
+            var rows = await query.ReadAsync(list, ct);
+            return rows.Count == 0 ? (null, null) : (rows[0].Date, rows[^1].Date);
         }
 
         var (min, max) = await query.DateRangeAsync(list, ct);

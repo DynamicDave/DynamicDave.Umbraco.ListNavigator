@@ -32,6 +32,13 @@
  * entity context answers: in that copy (17.0.0 reads it at the first request) and through
  * `pagination.setPageSize` plus `updateFilter({ take, skip })` (the others), with a remembered skip converted
  * to the new size by page number. Every version: one request, at the stored size.
+ *
+ * This is the 19.x line (Umbraco 19 only); the 18.0.x line for Umbraco 17 and 18 lives on `umbraco-17-18`. The
+ * paths for 17.x/18.x above are kept: they cost nothing and keep both lines' patches the same. Diff 18.4.0 →
+ * 19.0.0: `collection-default.context` only lost the deprecated `requestCollection`, `getLastSelectedView` and
+ * `setLastSelectedView`; `setConfig`, `_configure`, `pagination`, `getFilter`, `updateFilter` and the page memory
+ * are unchanged, and `collection-pagination.element` (its `render` and `_collectionContext`) and the pagination
+ * manager are identical. Nothing here relies on the removed members.
  */
 import { UMB_ENTITY_CONTEXT } from "@umbraco-cms/backoffice/entity";
 import { isEnabled, listKindOf, type Settings } from "../core/list-kind.js";

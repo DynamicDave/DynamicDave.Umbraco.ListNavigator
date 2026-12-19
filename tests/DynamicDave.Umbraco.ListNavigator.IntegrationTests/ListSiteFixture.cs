@@ -92,9 +92,11 @@ public sealed class ListSiteFixture : IAsyncLifetime
         content.Save(InvariantFolder);
         content.Publish(InvariantFolder, ["*"]);
         var start = new DateTime(2021, 3, 1, 8, 0, 0);
+        IContent? lastInvariantChild = null;
         for (var i = 0; i < OddNames.Length; i++)
         {
             var child = content.Create(OddNames[i], InvariantFolder, item.Alias);
+            lastInvariantChild = child;
             // Every fifth item shares its create date with the one before it, to test the id tie-break
             child.CreateDate = start.AddDays(i % 5 == 4 ? i - 1 : i);
             content.Save(child);
@@ -131,9 +133,11 @@ public sealed class ListSiteFixture : IAsyncLifetime
             }
         }
 
+        IContent? lastVariantChild = null;
         foreach (var name in new[] { "Invariant one", "invariant two", "Ôther" })
         {
-            content.Save(content.Create(name, VariantFolder, item.Alias));
+            lastVariantChild = content.Create(name, VariantFolder, item.Alias);
+            content.Save(lastVariantChild);
         }
 
         var mediaTypes = Services.GetRequiredService<IMediaTypeService>();
@@ -151,11 +155,46 @@ public sealed class ListSiteFixture : IAsyncLifetime
         var media = Services.GetRequiredService<IMediaService>();
         MediaFolder = media.CreateMedia("Media list folder", UmbConstants.System.Root, listFolder.Alias);
         media.Save(MediaFolder);
+        IMedia? lastMediaChild = null;
         for (var i = 0; i < 30; i++)
         {
-            var child = media.CreateMedia(OddNames[i], MediaFolder, UmbConstants.Conventions.MediaTypes.Folder);
-            child.CreateDate = start.AddDays(i % 4 == 3 ? i - 1 : i);
-            media.Save(child);
+            lastMediaChild = media.CreateMedia(OddNames[i], MediaFolder, UmbConstants.Conventions.MediaTypes.Folder);
+            lastMediaChild.CreateDate = start.AddDays(i % 4 == 3 ? i - 1 : i);
+            media.Save(lastMediaChild);
+        }
+
+        await WaitForSearchIndexAsync(lastInvariantChild!, lastVariantChild!, lastMediaChild!);
+    }
+
+    // Umbraco 19 filters list views through the search index, which it updates in the background. Wait until the last
+    // child of each list can be found there (a GUID filter is a key lookup in the index), so filtered lists are complete.
+    private async Task WaitForSearchIndexAsync(IContent lastInvariantChild, IContent lastVariantChild, IMedia lastMediaChild)
+    {
+        var documents = Services.GetRequiredService<IContentListViewService>();
+        var mediaList = Services.GetRequiredService<IMediaListViewService>();
+        var deadline = DateTime.UtcNow.AddMinutes(1);
+        while (true)
+        {
+            var found = 0;
+            foreach (var (parent, child) in new[] { (InvariantFolder, lastInvariantChild), (VariantFolder, lastVariantChild) })
+            {
+                var attempt = await documents.GetListViewItemsByKeyAsync(Admin, parent.Key, null, "name", null, Direction.Ascending, child.Key.ToString(), 0, 1);
+                found += attempt.Success && attempt.Result!.Items.Total == 1 ? 1 : 0;
+            }
+
+            var mediaAttempt = await mediaList.GetListViewItemsByKeyAsync(Admin, MediaFolder.Key, null, "name", Direction.Ascending, lastMediaChild.Key.ToString(), 0, 1);
+            found += mediaAttempt.Success && mediaAttempt.Result!.Items.Total == 1 ? 1 : 0;
+            if (found == 3)
+            {
+                return;
+            }
+
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException("The search index did not catch up with the test content within a minute");
+            }
+
+            await Task.Delay(250);
         }
     }
 

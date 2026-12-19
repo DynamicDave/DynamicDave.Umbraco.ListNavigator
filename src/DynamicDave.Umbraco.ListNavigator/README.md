@@ -105,7 +105,7 @@ It is fast. The package reads the names or dates of the list's children in one o
 
 ## Supported versions
 
-The package line for Umbraco 17 and 18 is 18.0.x (net10.0, Umbraco 17.0.0 up to but not including 19). A 19.x line follows for Umbraco 19.
+The package line for Umbraco 19 is 19.x (net11.0, Umbraco 19.0.0 up to but not including 20). The line for Umbraco 17 and 18 is 18.0.x (net10.0, Umbraco 17.0.0 up to but not including 19).
 
 Umbraco keeps the page you were on when you open an item and come back to the list only from 17.7.0 and 18.2.0 onward. On older versions (17.0–17.6 and 18.0–18.1) List Navigator restores the page itself, so returning from an item and reloading the browser both work everywhere.
 

@@ -209,7 +209,7 @@ public class TestSiteSeeder(
         // A run that was cut short can leave its last product saved but not published.
         for (var page = 0; ; page++)
         {
-            var children = contentService.GetPagedChildren(catalogue.Id, page, 500, out var total).ToList();
+            var children = contentService.GetPagedChildren(catalogue.Id, page, 500, out var total, propertyAliases: null, filter: null, ordering: null, loadTemplates: true).ToList();
             foreach (var child in children.Where(c => !c.Published))
             {
                 Publish(child);

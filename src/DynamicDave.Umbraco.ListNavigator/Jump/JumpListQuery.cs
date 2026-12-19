@@ -2,6 +2,7 @@ using NPoco;
 using Umbraco.Cms.Core;
 using UmbConstants = Umbraco.Cms.Core.Constants;
 using Umbraco.Cms.Core.Models;
+using Umbraco.Cms.Core.Services;
 using Umbraco.Cms.Infrastructure.Persistence;
 using Umbraco.Cms.Infrastructure.Persistence.SqlSyntax;
 using Umbraco.Cms.Infrastructure.Scoping;
@@ -11,21 +12,41 @@ using Tables = Umbraco.Cms.Core.Constants.DatabaseSchema.Tables;
 namespace DynamicDave.Umbraco.ListNavigator.Jump;
 
 /// <summary>
-/// Reads a list's children straight from Umbraco's tables, in the order Umbraco's list view shows them, reading only
-/// what a jump needs. It mirrors <c>DocumentRepository</c>/<c>MediaRepository.GetPage</c> (17.0–19.0): the children of
-/// the parent with their current version; the name ordered on <c>umbracoNode.text</c>, or for a culture on
-/// <c>COALESCE(culture name, text)</c>; the update date on <c>umbracoContentVersion.versionDate</c>; the create date on
-/// <c>umbracoNode.createDate</c>; ties always on the node id ascending (also in a descending list). The editor's filter
-/// is the expression of <c>ContentSearchServiceBase.ParseQuery</c>, with the name swapped for the culture name as in
-/// <c>DocumentRepository.GetPage</c>. Umbraco's own paged query is not used: a jump would need ~17 of them, and each
-/// one's ORDER BY over the published-version join takes about half a second on a list of 100,000.
+/// Reads a list's children in the order Umbraco's list view shows them, reading only what a jump needs.
+/// <para>
+/// Without a filter it reads Umbraco's tables directly and mirrors <c>DocumentRepository</c>/<c>MediaRepository.GetPage</c>
+/// (17.0–19.0): the children of the parent with their current version; the name ordered on <c>umbracoNode.text</c>, or
+/// for a culture on <c>COALESCE(culture name, text)</c>; the update date on <c>umbracoContentVersion.versionDate</c>; the
+/// create date on <c>umbracoNode.createDate</c>; ties always on the node id ascending (also in a descending list).
+/// Umbraco's own paged query is not used: a jump would need ~17 of them, and each one's ORDER BY over the
+/// published-version join takes about half a second on a list of 100,000.
+/// </para>
+/// <para>
+/// With a filter, Umbraco 19 no longer filters in SQL: <c>ContentSearchServiceBase</c> runs the editor's text as a
+/// full-text query against the search index (words and word prefixes, not a substring; a stop word such as "an" finds
+/// nothing; a GUID is a key filter) and sorts in the index. That cannot be mirrored in SQL, so a filtered list is read
+/// through Umbraco's own <see cref="IContentSearchService"/> / <see cref="IMediaSearchService"/>, which is what the list
+/// view service calls.
+/// </para>
 /// </summary>
-public sealed class JumpListQuery(IScopeProvider scopeProvider)
+public sealed class JumpListQuery(
+    IScopeProvider scopeProvider,
+    IContentSearchService contentSearchService,
+    IMediaSearchService mediaSearchService,
+    IIdKeyMap idKeyMap)
 {
+    // Items per call to the search service when a filtered list is read
+    private const int SearchPageSize = 500;
+
     /// <summary>Every child of the list in list order, with the value it is sorted on.</summary>
     public async Task<IReadOnlyList<JumpListRow>> ReadAsync(JumpList list, CancellationToken ct)
     {
         var field = list.Field ?? throw new ArgumentException("The list has no jump field.", nameof(list));
+        if (IsFiltered(list))
+        {
+            return await ReadFilteredAsync(list, field, ct);
+        }
+
         using var scope = scopeProvider.CreateScope(autoComplete: true);
         var parts = new QueryParts(scope.SqlContext, list);
 
@@ -44,6 +65,7 @@ public sealed class JumpListQuery(IScopeProvider scopeProvider)
     {
         var date = DateColumnOf(list);
         var start = new DateTime(month.Year, month.Month, 1);
+        ThrowIfFiltered(list);
         using var scope = scopeProvider.CreateScope(autoComplete: true);
         var parts = new QueryParts(scope.SqlContext, list);
 
@@ -64,6 +86,7 @@ public sealed class JumpListQuery(IScopeProvider scopeProvider)
     public async Task<(DateTime? Min, DateTime? Max)> DateRangeAsync(JumpList list, CancellationToken ct)
     {
         var date = DateColumnOf(list);
+        ThrowIfFiltered(list);
         using var scope = scopeProvider.CreateScope(autoComplete: true);
         var parts = new QueryParts(scope.SqlContext, list);
         var sql = scope.SqlContext.Sql($"SELECT MIN({parts.DateColumn(date)}) AS MinDate, MAX({parts.DateColumn(date)}) AS MaxDate");
@@ -72,6 +95,78 @@ public sealed class JumpListQuery(IScopeProvider scopeProvider)
         var range = (await scope.Database.FetchAsync<RangeDto>(sql, ct)).Single();
         return (AsUtc(range.MinDate), AsUtc(range.MaxDate));
     }
+
+    /// <summary>
+    /// Whether the list has a filter, so it comes from the search index in the index's order: only <see cref="ReadAsync"/>
+    /// reads it, the counting queries do not apply.
+    /// </summary>
+    public static bool IsFiltered(JumpList list) => !string.IsNullOrWhiteSpace(list.Filter);
+
+    private static void ThrowIfFiltered(JumpList list)
+    {
+        if (IsFiltered(list))
+        {
+            throw new ArgumentException("A filtered list is read with ReadAsync.", nameof(list));
+        }
+    }
+
+    /// <summary>The filtered list as Umbraco's search service returns it to the list view, page by page.</summary>
+    private async Task<IReadOnlyList<JumpListRow>> ReadFilteredAsync(JumpList list, JumpField field, CancellationToken ct)
+    {
+        var isDocument = list.ObjectType == UmbConstants.ObjectTypes.Document;
+        Guid? parentKey = null;
+        if (list.ParentId != UmbConstants.System.Root)
+        {
+            var key = idKeyMap.GetKeyForId(list.ParentId, isDocument ? UmbracoObjectTypes.Document : UmbracoObjectTypes.Media);
+            if (!key.Success)
+            {
+                return [];
+            }
+
+            parentKey = key.Result;
+        }
+
+        // As the list view service orders: the system field, the culture for a document's name
+        var ordering = Ordering.By(FieldAlias(field), list.Direction, isDocument ? list.Culture : null);
+        var rows = new List<JumpListRow>();
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            // No custom properties and no templates: only the name and the system dates are read
+            var page = isDocument
+                ? Page(await contentSearchService.SearchChildrenAsync(list.Filter!, parentKey, [], ordering, false, rows.Count, SearchPageSize))
+                : Page(await mediaSearchService.SearchChildrenAsync(list.Filter!, parentKey, [], ordering, false, rows.Count, SearchPageSize));
+
+            var before = rows.Count;
+            rows.AddRange(page.Items.Select(item => Row(item, field, list.Culture)));
+            if (rows.Count >= page.Total || rows.Count == before)
+            {
+                return rows;
+            }
+        }
+    }
+
+    private static (IEnumerable<IContentBase> Items, long Total) Page<T>(PagedModel<T> page)
+        where T : IContentBase
+        => (page.Items.Cast<IContentBase>(), page.Total);
+
+    private static JumpListRow Row(IContentBase item, JumpField field, string? culture) => field switch
+    {
+        JumpField.Name => new JumpListRow(
+            item.Id,
+            culture is not null && item is IContent content ? content.GetCultureName(culture) ?? content.Name : item.Name,
+            null),
+        JumpField.CreateDate => new JumpListRow(item.Id, null, AsUtc(item.CreateDate)),
+        _ => new JumpListRow(item.Id, null, AsUtc(item.UpdateDate)),
+    };
+
+    private static string FieldAlias(JumpField field) => field switch
+    {
+        JumpField.Name => "name",
+        JumpField.CreateDate => "createDate",
+        _ => "updateDate",
+    };
 
     // Umbraco stores system dates in UTC and its entities say so (Kind Utc). Its SQL Server mapper already returns
     // Utc; on SQLite a raw read is Unspecified, which would drop the "Z" from the dates in the JSON response.
@@ -87,7 +182,6 @@ public sealed class JumpListQuery(IScopeProvider scopeProvider)
 
     private sealed class QueryParts
     {
-        private readonly ISqlContext _sqlContext;
         private readonly ISqlSyntaxProvider _syntax;
         private readonly JumpList _list;
         private readonly string _node;
@@ -96,11 +190,9 @@ public sealed class JumpListQuery(IScopeProvider scopeProvider)
 
         public QueryParts(ISqlContext sqlContext, JumpList list)
         {
-            _sqlContext = sqlContext;
             _syntax = sqlContext.SqlSyntax;
             _list = list;
 
-            // Real table names, not aliases: the filter clauses Umbraco's query builder writes refer to them
             _node = _syntax.GetQuotedTableName(Tables.Node);
             _version = _syntax.GetQuotedTableName(Tables.ContentVersion);
             _variant = _syntax.GetQuotedTableName("ccv");
@@ -146,42 +238,6 @@ public sealed class JumpListQuery(IScopeProvider scopeProvider)
                 _list.ParentId,
                 _list.ObjectType);
 
-            AppendFilter(sql);
-        }
-
-        private void AppendFilter(Sql<ISqlContext> sql)
-        {
-            var filter = _list.Filter;
-            if (string.IsNullOrWhiteSpace(filter))
-            {
-                return;
-            }
-
-            // The same expression as ContentSearchServiceBase.ParseQuery, so the SQL (LIKE, case handling) is Umbraco's own
-            Guid.TryParse(filter, out var filterAsGuid);
-            IEnumerable<Tuple<string, object[]>> clauses;
-            string nameField;
-            if (_list.ObjectType == UmbConstants.ObjectTypes.Document)
-            {
-                clauses = _sqlContext.Query<IContent>()
-                    .Where(c => (c.Name != null && c.Name.Contains(filter)) || c.Key == filterAsGuid)
-                    .GetWhereClauses();
-                nameField = _sqlContext.VisitModelField<IContent>(x => x.Name);
-            }
-            else
-            {
-                clauses = _sqlContext.Query<IMedia>()
-                    .Where(c => (c.Name != null && c.Name.Contains(filter)) || c.Key == filterAsGuid)
-                    .GetWhereClauses();
-                nameField = _sqlContext.VisitModelField<IMedia>(x => x.Name);
-            }
-
-            foreach (var (clause, args) in clauses)
-            {
-                // DocumentRepository.GetPage searches the culture name; without a culture its join finds none and
-                // COALESCE falls back to the node text. MediaRepository searches the node text.
-                sql.Append($"AND ({clause.Replace(nameField, NameColumn)})", args);
-            }
         }
 
         private string Column(string quotedTable, string column) => $"{quotedTable}.{_syntax.GetQuotedColumnName(column)}";

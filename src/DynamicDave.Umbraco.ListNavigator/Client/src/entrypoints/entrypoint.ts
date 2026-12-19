@@ -42,19 +42,7 @@ export const onInit: UmbEntryPointOnInit = async (host, _extensionRegistry) => {
     console.warn("UMB_AUTH_CONTEXT not available — extension API client will not be authenticated");
     return;
   }
-  // configureClient() is not available in every supported Umbraco version (it is missing in 17.0).
-  // Older versions fall back to the OpenAPI configuration, which provides the same baseUrl,
-  // credentials and token, without the default response interceptors.
-  if (typeof authContext.configureClient === "function") {
-    authContext.configureClient(client);
-  } else {
-    const config = authContext.getOpenApiConfiguration();
-    client.setConfig({
-      baseUrl: config.base ?? "",
-      credentials: config.credentials ?? "same-origin",
-      auth: config.token,
-    });
-  }
+  authContext.configureClient(client);
 
   if (initialised) return; // onInit ran before: the patches are in place, never wrap twice
   initialised = true;

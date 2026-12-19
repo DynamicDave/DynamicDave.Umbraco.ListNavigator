@@ -5,8 +5,8 @@ export type ClientOptions = {
 };
 
 export type BoundsResponse = {
-    first?: string | null;
-    last?: string | null;
+    first?: null | string;
+    last?: null | string;
 };
 
 export type DirectionModel = 'Ascending' | 'Descending';
@@ -209,6 +209,10 @@ export type SettingsErrors = {
      * The resource is protected and requires an authentication token
      */
     401: unknown;
+    /**
+     * The authenticated user does not have access to this resource
+     */
+    403: unknown;
 };
 
 export type SettingsResponses = {

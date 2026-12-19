@@ -46,6 +46,44 @@ public sealed class ControllerTests(ListSiteFixture site)
         Assert.True(range.First < range.Last);
     }
 
+    // Umbraco 19 filters a list view through the search index (words and word prefixes, not a substring), so the
+    // filtered list differs from a SQL LIKE: "a" finds "aardvark" and "éclair au chocolat" but not "Banana".
+    [Theory]
+    [InlineData("a", 'E')]
+    [InlineData("a", 'B')]
+    [InlineData("kiwi", 'K')]
+    public async Task Jump_in_a_filtered_list_counts_within_that_list(string filter, char letter)
+    {
+        var items = (await Reader().ReadDocumentsAsync(site.InvariantFolder.Key, null, "name", null, Direction.Ascending, filter)).Items;
+        var expected = await JumpSearch.FindAsync(UmbracoListReader.Probe(items, "name", null), new LetterTarget(letter), false, 1, CancellationToken.None);
+
+        var result = await Controller(allow: true).JumpDocument(
+            CancellationToken.None, site.InvariantFolder.Key, "name", filter: filter, pageSize: 1, letter: letter.ToString());
+
+        var body = Assert.IsType<JumpResponse>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.NotEmpty(items);
+        Assert.Equal(items.Count, body.Total);
+        Assert.Equal((expected.PageNumber, expected.Skip, expected.Total), (body.PageNumber, body.Skip, body.Total));
+    }
+
+    [Fact]
+    public async Task Media_month_jump_and_bounds_in_a_filtered_list()
+    {
+        const string filter = "edition";
+        var items = (await Reader().ReadMediaAsync(site.MediaFolder.Key, null, "createDate", Direction.Descending, filter)).Items;
+        var expected = await JumpSearch.FindAsync(UmbracoListReader.Probe(items, "createDate", null), new MonthTarget(2021, 3), true, 1, CancellationToken.None);
+        var controller = Controller(allow: true);
+
+        var jump = await controller.JumpMedia(CancellationToken.None, site.MediaFolder.Key, "createDate", Direction.Descending, filter, pageSize: 1, year: 2021, month: 3);
+        var bounds = await controller.BoundsMedia(CancellationToken.None, site.MediaFolder.Key, "createDate", Direction.Descending, filter);
+
+        var body = Assert.IsType<JumpResponse>(Assert.IsType<OkObjectResult>(jump).Value);
+        Assert.Equal(2, items.Count);
+        Assert.Equal((expected.PageNumber, expected.Skip, expected.Total), (body.PageNumber, body.Skip, body.Total));
+        var range = Assert.IsType<BoundsResponse>(Assert.IsType<OkObjectResult>(bounds).Value);
+        Assert.Equal((items[0].CreateDate, items[^1].CreateDate), (range.First!.Value, range.Last!.Value));
+    }
+
     [Theory]
     [InlineData(2024, 13)]
     [InlineData(2024, 0)]
@@ -107,11 +145,11 @@ public sealed class ControllerTests(ListSiteFixture site)
         Assert.Null(range.Last);
     }
 
-    [SwaggerDocumentFact]
+    [Fact]
     public async Task Api_document_lists_the_jump_responses()
     {
         using var client = site.Site.CreateClient();
-        using var response = await client.GetAsync("/umbraco/swagger/dynamicdave-listnavigator/swagger.json");
+        using var response = await client.GetAsync("/umbraco/openapi/dynamicdave-listnavigator.json");
         var text = await response.Content.ReadAsStringAsync();
 
         Assert.True(response.IsSuccessStatusCode, $"{(int)response.StatusCode}: {text[..Math.Min(text.Length, 500)]}");

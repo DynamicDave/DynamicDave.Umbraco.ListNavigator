@@ -1,6 +1,6 @@
 name: Release
 
-# Publishes to nuget.org when a version tag is pushed, e.g. `git tag v18.0.2 && git push origin v18.0.2`.
+# Publishes to nuget.org when a version tag is pushed, e.g. `git tag v19.0.0 && git push origin v19.0.0`.
 # Authentication uses NuGet trusted publishing (OIDC): no API key is stored in this repository.
 on:
   push:
@@ -23,11 +23,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Check that the tag is on umbraco-17-18
+      - name: Check that the tag is on main
         run: |
-          git fetch origin umbraco-17-18
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/umbraco-17-18; then
-            echo "::error::Tag $GITHUB_REF_NAME does not point at a commit on umbraco-17-18."
+          git fetch origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Tag $GITHUB_REF_NAME does not point at a commit on main."
             exit 1
           fi
 
@@ -45,7 +45,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       - uses: actions/setup-node@v5
         with:
@@ -82,4 +82,4 @@ jobs:
         run: |
           prerelease=""
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then prerelease="--prerelease"; fi
-          gh release create "$GITHUB_REF_NAME" artifacts/*.nupkg --title "$GITHUB_REF_NAME" --generate-notes --latest=false $prerelease
+          gh release create "$GITHUB_REF_NAME" artifacts/*.nupkg --title "$GITHUB_REF_NAME" --generate-notes $prerelease
