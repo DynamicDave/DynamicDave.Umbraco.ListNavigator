@@ -13,5 +13,14 @@
     "ImageUrl": "https://github.com/dynamicdave.png",
     "SyncContributorsFromRepository": true
   },
-  "Screenshots": []
+  "Screenshots": [
+    {
+      "ImageUrl": "https://raw.githubusercontent.com/DynamicDave/DynamicDave.Umbraco.ListNavigator/main/docs/screenshots/list-navigator-bar.png",
+      "Caption": "Count, page numbers, jumps, go to page and page size in one bar"
+    },
+    {
+      "ImageUrl": "https://raw.githubusercontent.com/DynamicDave/DynamicDave.Umbraco.ListNavigator/main/docs/screenshots/jump-bar.png",
+      "Caption": "Jump to a letter or month in long content and media lists"
+    }
+  ]
 }
